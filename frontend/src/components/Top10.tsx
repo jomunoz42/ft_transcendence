@@ -1,6 +1,7 @@
 import type { FormEventHandler } from 'react'
 
 export type SongDraft = {
+  entryId?: number
   title: string
   artist: string
 }
@@ -8,6 +9,7 @@ export type SongDraft = {
 type Top10EditorProps = {
   draft: SongDraft[]
   saving: boolean
+  removing: boolean
   message: string
   onSubmit: FormEventHandler<HTMLFormElement>
   onTitleChange: (index: number, title: string) => void
@@ -21,6 +23,7 @@ type SongEditorRowProps = {
   song: SongDraft
   index: number
   totalSongs: number
+  removing: boolean
   onTitleChange: (index: number, title: string) => void
   onArtistChange: (index: number, artist: string) => void
   onMoveSong: (index: number, direction: -1 | 1) => void
@@ -31,6 +34,7 @@ function SongEditorRow({
   song,
   index,
   totalSongs,
+  removing,
   onTitleChange,
   onArtistChange,
   onMoveSong,
@@ -69,7 +73,7 @@ function SongEditorRow({
           type="button"
           className="editor-icon-button"
           aria-label="Move song up"
-          disabled={isFirstSong}
+          disabled={isFirstSong || removing}
           onClick={() => onMoveSong(index, -1)}
         >
           ↑
@@ -78,7 +82,7 @@ function SongEditorRow({
           type="button"
           className="editor-icon-button"
           aria-label="Move song down"
-          disabled={isLastSong}
+          disabled={isLastSong || removing}
           onClick={() => onMoveSong(index, 1)}
         >
           ↓
@@ -87,6 +91,7 @@ function SongEditorRow({
           type="button"
           className="editor-icon-button remove-song"
           aria-label="Remove song"
+          disabled={removing}
           onClick={() => onRemoveSong(index)}
         >
           ×
@@ -99,6 +104,7 @@ function SongEditorRow({
 export default function Top10Editor({
   draft,
   saving,
+  removing,
   message,
   onSubmit,
   onTitleChange,
@@ -107,6 +113,10 @@ export default function Top10Editor({
   onRemoveSong,
   onAddSong,
 }: Top10EditorProps) {
+  let saveButtonLabel = 'Save Top 10'
+
+  if (saving) saveButtonLabel = 'Saving…'
+
   return (
     <form className="top10-editor" onSubmit={onSubmit}>
       <p className="editor-hint">
@@ -119,6 +129,7 @@ export default function Top10Editor({
           song={song}
           index={index}
           totalSongs={draft.length}
+          removing={removing}
           onTitleChange={onTitleChange}
           onArtistChange={onArtistChange}
           onMoveSong={onMoveSong}
@@ -127,14 +138,14 @@ export default function Top10Editor({
       ))}
 
       {draft.length < 10 && (
-        <button type="button" className="add-song" onClick={onAddSong}>
+        <button type="button" className="add-song" disabled={removing} onClick={onAddSong}>
           ＋ <span>Add a song</span>
         </button>
       )}
 
       <div className="editor-footer">
-        <button className="button button-dark" disabled={saving}>
-          {saving ? 'Saving…' : 'Save Top 10'}
+        <button className="button button-dark" disabled={saving || removing}>
+          {saveButtonLabel}
         </button>
         {message && <span className="social-state" role="status">{message}</span>}
       </div>
