@@ -259,7 +259,7 @@ export default function App() {
       />
     )
   } else if (path === '/search') {
-    page = <SearchPage userId={user.id} onSessionExpired={handleSessionExpired} />
+    page = <SearchPage onSessionExpired={handleSessionExpired} />
   } else if (path === '/settings') {
     page = (
       <SettingsPage
