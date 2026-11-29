@@ -1,9 +1,12 @@
+import type { FormEventHandler } from 'react'
+
 import type { ProfileData } from '../lib/api.ts'
+import type { SongDraft } from '../lib/top10Editor.ts'
 import type { SpotifySong } from '../lib/top10Api.ts'
 import SectionHeading from './SectionHeading.tsx'
 import SongRows from './SongRows.tsx'
 import SpotifySongSearch from './SpotifySongSearch.tsx'
-import Top10Editor, { type SongDraft } from './Top10.tsx'
+import Top10Editor from './Top10.tsx'
 
 type Props = {
   profile: ProfileData | null
@@ -12,6 +15,7 @@ type Props = {
   editing: boolean
   pickerOpen: boolean
   draft: SongDraft[]
+  saving: boolean
   removing: boolean
   adding: boolean
   message: string
@@ -21,6 +25,8 @@ type Props = {
   onClosePicker: () => void
   onSelectSong: (song: SpotifySong) => Promise<void>
   isSongSelected: (song: SpotifySong) => boolean
+  onSubmit: FormEventHandler<HTMLFormElement>
+  onMoveSong: (index: number, direction: -1 | 1) => void
   onRemoveSong: (index: number) => void
 }
 
@@ -37,6 +43,7 @@ export default function HomeTop10Section({
   editing,
   pickerOpen,
   draft,
+  saving,
   removing,
   adding,
   message,
@@ -46,6 +53,8 @@ export default function HomeTop10Section({
   onClosePicker,
   onSelectSong,
   isSongSelected,
+  onSubmit,
+  onMoveSong,
   onRemoveSong,
 }: Props) {
   function searchAction(song: SpotifySong) {
@@ -89,8 +98,11 @@ export default function HomeTop10Section({
       return (
         <Top10Editor
           draft={draft}
+          saving={saving}
           removing={removing}
           message={message}
+          onSubmit={onSubmit}
+          onMoveSong={onMoveSong}
           onRemoveSong={onRemoveSong}
         />
       )
