@@ -104,7 +104,7 @@ export default function NotificationBell({ revision, connectionStatus, onSession
           {loading && <p className="notification-state" role="status">Loading notifications…</p>}
           {error && <div className="notification-error" role="alert">
             <p>{error}</p>
-            <button type="button" className="button button-outline" onClick={notifications.refresh} disabled={busy}>Try again</button>
+            <button type="button" className="button button-outline" onClick={notifications.retry} disabled={busy}>Try again</button>
           </div>}
           {actionError && <p className="notification-error" role="alert">{actionError}</p>}
           {!loading && !error && items.length === 0 && <p className="notification-state">No notifications yet.</p>}
@@ -128,6 +128,10 @@ export default function NotificationBell({ revision, connectionStatus, onSession
             ))}
           </ul>
           {loadingMore && <p className="notification-state" role="status">Loading older notifications…</p>}
+          {notifications.hasOlder && <button type="button" className="button button-outline"
+            onClick={notifications.older} disabled={busy}>
+            Load older notifications
+          </button>}
         </section>
       )}
     </div>

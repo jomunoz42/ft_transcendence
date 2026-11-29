@@ -41,7 +41,7 @@ function mockTop10Server(
   let profileRequests = 0
   let added = false
 
-  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+  const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
 
     if (url.pathname === '/api/v1/profiles/me') {

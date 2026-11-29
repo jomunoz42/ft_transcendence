@@ -71,10 +71,14 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     readRequest.current?.abort()
   }, [])
 
-  function refresh() {
+  function retry() {
     setActionError('')
-    setPage({ offset: 0, revision })
     setRefreshVersion((value) => value + 1)
+  }
+
+  function refresh() {
+    setPage({ offset: 0, revision })
+    retry()
   }
 
   function newest() {
@@ -118,6 +122,17 @@ export default function useNotifications(revision: number, onSessionExpired: () 
 
   const currentRevision = state.revision === revision
   const loadingMore = currentRevision && state.loading && offset > 0
+
+  function older() {
+    if (state.loading || !state.hasMore) return
+    if (state.error) {
+      retry()
+      return
+    }
+    const nextOffset = Math.min(MAX_NOTIFICATION_OFFSET, offset + NOTIFICATION_PAGE_SIZE)
+    setPage({ offset: nextOffset, revision })
+  }
+
   return {
     items: currentRevision ? state.items : [],
     unreadCount: state.unreadCount,
@@ -128,12 +143,9 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     readingId,
     hasOlder: currentRevision && state.hasMore && offset < MAX_NOTIFICATION_OFFSET,
     refresh,
+    retry,
     newest,
-    older: () => {
-      if (!state.loading && state.hasMore) {
-        setPage({ offset: Math.min(MAX_NOTIFICATION_OFFSET, offset + NOTIFICATION_PAGE_SIZE), revision })
-      }
-    },
+    older,
     markRead,
   }
 }

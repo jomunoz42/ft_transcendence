@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import bellIcon from '../src/assets/icons/bellIcon.svg'
 import NotificationBell from '../src/components/NotificationBell.tsx'
 import Shell from '../src/components/Shell.tsx'
 import { deferred, json, notification, notificationsServer } from './notificationsServer.ts'
@@ -81,15 +82,64 @@ describe('notification interface', () => {
     renderBell()
     await open(25)
     expect(screen.getAllByRole('listitem')).toHaveLength(20)
+    expect(screen.getByRole('button', { name: 'Load older notifications' })).toBeTruthy()
 
     scrollToEnd()
 
     await screen.findByText('Notification 1')
     expect(screen.getAllByRole('listitem')).toHaveLength(25)
     expect(screen.queryByText(/Page \d/)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Older' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Load older notifications' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Newer' })).toBeNull()
     expect(fetch.mock.calls.some(([url]) => String(url).includes('limit=21&offset=20'))).toBe(true)
+  })
+
+  it('loads older read notifications with normal keyboard navigation', async () => {
+    const readAt = '2026-11-22T13:00:00Z'
+    notificationsServer(Array.from({ length: 25 }, (_, index) => {
+      return notification(25 - index, { read_at: readAt })
+    }))
+    renderBell()
+    const user = await open(0)
+
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Refresh' }))
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Load older notifications' }))
+    await user.keyboard('{Enter}')
+
+    await screen.findByText('Notification 1')
+    expect(screen.getAllByRole('listitem')).toHaveLength(25)
+  })
+
+  it('retries a failed page before advancing the notification offset', async () => {
+    const { server, fetch } = notificationsServer(
+      Array.from({ length: 65 }, (_, index) => notification(65 - index)),
+    )
+    renderBell()
+    await open(65)
+    server.listStatus = 503
+
+    scrollToEnd()
+    await screen.findByRole('alert')
+    server.listStatus = 200
+    scrollToEnd()
+
+    await screen.findByText('Notification 26')
+    const listOffsets = fetch.mock.calls.flatMap(([input]) => {
+      const url = new URL(String(input), 'https://testserver')
+      if (url.pathname !== '/api/v1/notifications') return []
+      return [Number(url.searchParams.get('offset'))]
+    })
+    const paginationOffsets = listOffsets.filter((offset) => offset > 0)
+    expect(paginationOffsets).toEqual([20, 20])
+    expect(screen.getAllByRole('listitem')).toHaveLength(40)
+
+    scrollToEnd()
+    await screen.findByText('Notification 6')
+    expect(fetch.mock.calls.some(([input]) => {
+      return String(input).includes('limit=21&offset=40')
+    })).toBe(true)
   })
 
   it('returns to the newest page when a notification revision arrives', async () => {
@@ -117,7 +167,7 @@ describe('notification interface', () => {
     const relativePosition = themeSwitch.compareDocumentPosition(notificationButton)
 
     expect(relativePosition & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
-    expect(notificationButton.querySelector('img')?.getAttribute('src')).toContain('bellIcon.svg')
+    expect(notificationButton.querySelector('img')?.getAttribute('src')).toBe(bellIcon)
   })
 
   it('shows request errors and retries without claiming an empty inbox', async () => {
