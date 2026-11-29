@@ -16,6 +16,7 @@ export type CatalogSong = {
   artist: string
   album: string | null
   provider: string
+  provider_id?: string
   cover_url: string | null
   duration_ms: number | null
   created_at: string

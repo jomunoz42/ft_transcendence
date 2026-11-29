@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
+import SearchResultRow from '../components/SearchResultRow.tsx'
 import { ApiError, api, getErrorMessage, type ProfileData, type Top10Entry } from '../lib/api.ts'
-import { durationLabel } from '../lib/format.ts'
 import { initialSearch, searchSongs, type SongSearch, type SongSearchResponse } from '../lib/searchApi.ts'
-import { addCatalogSongToTop10 } from '../lib/top10Api.ts'
+import {
+  displayedResultTotal,
+  emptyResultMessage,
+  firstAvailableRank,
+  matchesSearch,
+  pageLabel,
+  resultCountLabel,
+  top10EntryMatchesSong,
+  uniqueSongs,
+} from '../lib/searchResults.ts'
+import { addCatalogSongToTop10, removeTop10Entry } from '../lib/top10Api.ts'
 
 type Props = {
   userId: number
@@ -11,37 +21,14 @@ type Props = {
 }
 const emptyFilters = { q: '', artist: '', album: '' }
 
-function includes(value: string | null, query: string) {
-  return value?.toLocaleLowerCase().includes(query.toLocaleLowerCase()) ?? false
-}
-
-function matchesSearch(song: SongSearchResponse['items'][number], search: SongSearch) {
-  const textMatches = !search.q || [song.title, song.artist, song.album]
-    .some((value) => includes(value, search.q))
-  const artistMatches = !search.artist || includes(song.artist, search.artist)
-  const albumMatches = !search.album || includes(song.album, search.album)
-
-  return textMatches && artistMatches && albumMatches
-}
-
-function firstAvailableRank(entries: Top10Entry[]) {
-  const usedRanks = new Set(entries.map((entry) => entry.rank))
-
-  for (let rank = 1; rank <= 10; rank += 1) {
-    if (!usedRanks.has(rank)) return rank
-  }
-
-  return null
-}
-
 export default function SearchPage({ userId, onSessionExpired }: Props) {
   const [draft, setDraft] = useState(emptyFilters)
   const [search, setSearch] = useState<SongSearch | null>(null)
   const [formError, setFormError] = useState('')
   const [top10Entries, setTop10Entries] = useState<Top10Entry[] | null>(null)
   const [top10Error, setTop10Error] = useState('')
-  const [addingSongId, setAddingSongId] = useState<number | null>(null)
-  const addRequest = useRef<AbortController | null>(null)
+  const [workingSongId, setWorkingSongId] = useState<number | null>(null)
+  const top10Request = useRef<AbortController | null>(null)
   const [result, setResult] = useState<{
     search: SongSearch
     data?: SongSearchResponse
@@ -70,7 +57,7 @@ export default function SearchPage({ userId, onSessionExpired }: Props) {
     return () => controller.abort()
   }, [userId, onSessionExpired])
 
-  useEffect(() => () => addRequest.current?.abort(), [])
+  useEffect(() => () => top10Request.current?.abort(), [])
 
   useEffect(() => {
     if (search === null) return
@@ -89,19 +76,22 @@ export default function SearchPage({ userId, onSessionExpired }: Props) {
     return () => controller.abort()
   }, [search, onSessionExpired])
 
-  const currentResult = search !== null && result?.search === search ? result : null
+  let currentResult = null
+
+  if (search !== null && result?.search === search) {
+    currentResult = result
+  }
+
   const data = currentResult?.data
   const error = currentResult?.error
   const loading = search !== null && currentResult === null
-  const visibleItems = data && search
-    ? data.items.filter((song) => matchesSearch(song, search))
-    : []
-  const appliedFilters = [
-    search?.q && `Text: ${search.q}`,
-    search?.artist && `Artist: ${search.artist}`,
-    search?.album && `Album: ${search.album}`,
-  ].filter(Boolean).join(' · ')
+  let visibleItems: SongSearchResponse['items'] = []
+  let displayedTotal = 0
 
+  if (data && search) {
+    visibleItems = uniqueSongs(data.items.filter((song) => matchesSearch(song, search)), top10Entries)
+    displayedTotal = displayedResultTotal(data, visibleItems)
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const filters = {
@@ -130,42 +120,82 @@ export default function SearchPage({ userId, onSessionExpired }: Props) {
     setFormError('')
   }
 
-  async function addToTop10(song: SongSearchResponse['items'][number]) {
-    if (top10Entries === null || addingSongId !== null) return
+  async function toggleTop10(song: SongSearchResponse['items'][number]) {
+    if (top10Entries === null || workingSongId !== null) return
 
+    const existingEntry = top10Entries.find((entry) => top10EntryMatchesSong(entry, song))
     const rank = firstAvailableRank(top10Entries)
 
-    if (rank === null) return
+    if (!existingEntry && rank === null) return
 
     const controller = new AbortController()
-    addRequest.current = controller
-    setAddingSongId(song.id)
+    top10Request.current = controller
+    setWorkingSongId(song.id)
     setTop10Error('')
 
     try {
-      const entry = await addCatalogSongToTop10(userId, song.id, rank, controller.signal)
+      if (existingEntry) {
+        await removeTop10Entry(userId, existingEntry.id, controller.signal)
 
-      if (!controller.signal.aborted) {
-        setTop10Entries((current) => current ? [...current, entry] : [entry])
+        if (!controller.signal.aborted) {
+          setTop10Entries((current) => current?.filter((entry) => entry.id !== existingEntry.id) ?? [])
+        }
+      } else {
+        if (rank === null) return
+
+        const entry = await addCatalogSongToTop10(userId, song, rank, controller.signal)
+
+        if (!controller.signal.aborted) {
+          const localEntry = {
+            ...entry,
+            song_id: song.id,
+            song: entry.song ?? {
+              title: song.title,
+              artist: song.artist,
+              album: song.album,
+              cover_url: song.cover_url,
+              duration_ms: song.duration_ms,
+            },
+          }
+          setTop10Entries((current) => {
+            if (current) return [...current, localEntry]
+
+            return [localEntry]
+          })
+        }
       }
     } catch (reason) {
       if (controller.signal.aborted) return
       if (reason instanceof ApiError && reason.status === 401) {
         onSessionExpired()
       } else {
-        setTop10Error(getErrorMessage(reason, 'Could not add this song to your Top 10.'))
+        let message = 'Could not add this song to your Top 10.'
+
+        if (existingEntry) {
+          message = 'Could not remove this song from your Top 10.'
+        }
+
+        setTop10Error(getErrorMessage(reason, message))
       }
     } finally {
       if (!controller.signal.aborted) {
-        addRequest.current = null
-        setAddingSongId(null)
+        top10Request.current = null
+        setWorkingSongId(null)
       }
     }
   }
 
   const top10Full = top10Entries !== null && firstAvailableRank(top10Entries) === null
-  const isInTop10 = (songId: number) => {
-    return top10Entries?.some((entry) => entry.song_id === songId) ?? false
+  const top10EntryForSong = (song: SongSearchResponse['items'][number]) => {
+    return top10Entries?.find((entry) => top10EntryMatchesSong(entry, song))
+  }
+
+  function retrySearch() {
+    setSearch((current) => {
+      if (current) return { ...current }
+
+      return current
+    })
   }
 
   return (
@@ -227,56 +257,34 @@ export default function SearchPage({ userId, onSessionExpired }: Props) {
         {loading && <p role="status">Loading songs…</p>}
         {error && <div role="alert">
           <p>{error}</p>
-          <button className="button button-outline" type="button" onClick={() => {
-            setSearch((current) => current ? { ...current } : current)
-          }}>Retry</button>
+          <button className="button button-outline" type="button" onClick={retrySearch}>Retry</button>
         </div>}
         {data && <>
           <p role="status" aria-live="polite" aria-atomic="true">
-            <span>{data.total} {data.total === 1 ? 'song' : 'songs'} found</span>
+            <span>{displayedTotal} {resultCountLabel(displayedTotal)} found</span>
             {data.total > 0 && <>
               {' · '}
-              <span>{data.page <= data.total_pages
-                ? `Page ${data.page} of ${data.total_pages}`
-                : `Page ${data.page} is empty`}</span>
+              <span>{pageLabel(data)}</span>
             </>}
           </p>
-          <p className="search-applied-filters">
-            <strong>Applied filters:</strong> {appliedFilters || 'None'}
-          </p>
-          {visibleItems.length === 0 ? <p>{data.items.length === 0 && data.total > 0
-            ? 'This page is empty. Return to a previous page or search again.'
-            : data.total === 0
-            ? 'No songs match. Try changing your search or filters.'
-            : 'No songs on this page match the applied search.'}</p> : (
+          {visibleItems.length === 0 && <p>{emptyResultMessage(data)}</p>}
+          {visibleItems.length > 0 && (
             <ul className="search-results" aria-label="Search results">
-              {visibleItems.map((song) => (
-                <li key={song.id}>
-                  <div className="search-song-info">
-                    <strong>{song.title}</strong>
-                    <span>{song.artist}</span>
-                    <span>{song.album ?? 'Album unknown'}</span>
-                  </div>
-                  <div className="search-song-meta">
-                    <span>{song.provider}</span>
-                    <span>{durationLabel(song.duration_ms ?? undefined)}</span>
-                    <span>Added <time dateTime={song.created_at}>{new Date(song.created_at).toLocaleDateString()}</time></span>
-                  </div>
-                  <button
-                    className="button button-outline search-add-button"
-                    type="button"
-                    disabled={top10Entries === null || top10Full || addingSongId !== null || isInTop10(song.id)}
-                    aria-label={`Add ${song.title} by ${song.artist} to Top 10`}
-                    onClick={() => void addToTop10(song)}
-                  >
-                    {isInTop10(song.id)
-                      ? 'In Top 10'
-                      : top10Full
-                        ? 'Top 10 full'
-                        : addingSongId === song.id ? 'Adding…' : 'Add to Top 10'}
-                  </button>
-                </li>
-              ))}
+              {visibleItems.map((song) => {
+                const top10Entry = top10EntryForSong(song)
+
+                return (
+                  <SearchResultRow
+                    key={song.id}
+                    song={song}
+                    top10Entry={top10Entry}
+                    top10Full={top10Full}
+                    working={workingSongId === song.id}
+                    top10Ready={top10Entries !== null && workingSongId === null}
+                    onToggle={(selectedSong) => void toggleTop10(selectedSong)}
+                  />
+                )
+              })}
             </ul>
           )}
         </>}

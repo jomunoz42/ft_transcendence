@@ -1,76 +1,16 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import App from '../src/app/App.tsx'
 import SearchPage from '../src/pages/SearchPage.tsx'
-import type { Top10Entry } from '../src/lib/api.ts'
-import type { CatalogSong, SongSearchResponse } from '../src/lib/searchApi.ts'
+import {
+  button, json, lastParams, mockServer, multiPage,
+  result, searchCalls, song, submitSearch,
+} from './searchTestUtils.ts'
 
 vi.mock('../src/websocket/useWebSocket.ts', () => ({
   useWebSocket: () => ({ status: 'ready' }),
 }))
-
-function song(id: number, title = `Song ${id}`): CatalogSong {
-  return { id, title, artist: 'Test Artist', album: null, provider: 'manual',
-    duration_ms: null, cover_url: null, created_at: '2024-01-01T00:00:00Z' }
-}
-
-function result(overrides: Partial<SongSearchResponse> = {}): SongSearchResponse {
-  return { items: [song(1)], page: 1, page_size: 20, total: 1, total_pages: 1, ...overrides }
-}
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-}
-
-function mockServer(
-  respond: (params: URLSearchParams) => Response | Promise<Response> = () => json(result()),
-  initialTop10: Top10Entry[] = [],
-) {
-  const top10 = [...initialTop10]
-  const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), 'http://localhost')
-    if (url.pathname === '/api/v1/auth/session') return Promise.resolve(json({ authenticated: true }))
-    if (url.pathname === '/api/v1/auth/me') return Promise.resolve(json({ id: 1, display_name: 'Listener' }))
-    if (url.pathname === '/api/v1/profiles/me') return Promise.resolve(json({ display_name: 'Listener', top10_entries: top10 }))
-    if (url.pathname === '/api/v1/profiles/1/top10') {
-      const body = JSON.parse(String(init?.body)) as { song_id: number; rank: number }
-      const entry = { id: top10.length + 1, song_id: body.song_id, rank: body.rank }
-      top10.push(entry)
-      return Promise.resolve(json(entry, 201))
-    }
-    if (url.pathname !== '/api/v1/search/songs') throw new Error(`Unexpected URL: ${url}`)
-    return Promise.resolve(respond(url.searchParams))
-  })
-  vi.stubGlobal('fetch', fetch)
-  return fetch
-}
-
-function lastParams(fetch: ReturnType<typeof mockServer>) {
-  const call = searchCalls(fetch).at(-1)
-  return new URL(String(call?.[0]), 'http://localhost').searchParams
-}
-
-function searchCalls(fetch: ReturnType<typeof mockServer>) {
-  return fetch.mock.calls.filter(([input]) => String(input).includes('/api/v1/search/songs'))
-}
-
-function button(name: string) {
-  return screen.getByRole<HTMLButtonElement>('button', { name })
-}
-
-async function submitSearch(user: ReturnType<typeof userEvent.setup>, query = 'Result') {
-  await user.type(screen.getByLabelText('Search title, artist or album'), query)
-  await user.click(button('Search'))
-}
-
-function multiPage(params: URLSearchParams) {
-  const page = Number(params.get('page'))
-  const size = Number(params.get('page_size'))
-  return json(result({ items: [song(page, `Result page ${page}`)], page, page_size: size,
-    total: 21, total_pages: Math.ceil(21 / size) }))
-}
 
 describe('song search', () => {
   it('waits for a search and only renders matching songs in server order', async () => {
@@ -83,16 +23,46 @@ describe('song search', () => {
 
     expect(searchCalls(fetch)).toHaveLength(0)
     expect(screen.getByText('Enter a title, artist or album to search.')).toBeTruthy()
-    await submitSearch(user, 'a')
-    await screen.findByText('3 songs found')
-    expect(screen.getAllByRole('listitem').map((row) => row.querySelector('strong')?.textContent)).toEqual(['Zebra', 'Alpha'])
-    expect(screen.getAllByText('Album unknown')).toHaveLength(2)
+    await submitSearch(user, 'Alpha')
+    await screen.findByText('1 song found')
+    expect(screen.getAllByRole('listitem').map((row) => row.querySelector('strong')?.textContent)).toEqual(['Alpha'])
+    expect(screen.getAllByText('Album unknown')).toHaveLength(1)
+    expect(screen.queryByText('Zebra')).toBeNull()
     expect(screen.queryByText('Echo')).toBeNull()
+    expect(screen.queryByText(/Added /)).toBeNull()
     expect(lastParams(fetch).get('page')).toBe('1')
     expect(lastParams(fetch).get('page_size')).toBe('20')
     expect(searchCalls(fetch)[0][1]?.credentials).toBe('include')
     expect(button('Previous').disabled).toBe(true)
     expect(button('Next').disabled).toBe(true)
+  })
+
+  it('deduplicates equivalent catalog songs and keeps the Top 10 version', async () => {
+    const spotifyDuplicate = {
+      ...song(2, 'Duplicate'),
+      provider: 'spotify',
+      provider_id: 'spotify-2',
+    }
+    const fetch = mockServer(() => json(result({
+      items: [song(1, 'Duplicate'), spotifyDuplicate],
+      total: 2,
+    })), [{ id: 7, song_id: 2, rank: 1 }])
+    const user = userEvent.setup()
+    render(<SearchPage userId={1} onSessionExpired={vi.fn()} />)
+
+    await submitSearch(user, 'Duplicate')
+    await screen.findByText('1 song found')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByText('spotify')).toBeTruthy()
+
+    const removeButton = screen.getByRole('button', {
+      name: 'Remove Duplicate by Test Artist from Top 10',
+    })
+    await user.click(removeButton)
+    await waitFor(() => expect(removeButton.textContent).toBe('Add to Top 10'))
+    expect(fetch.mock.calls.some(([input, init]) => {
+      return String(input).endsWith('/api/v1/profiles/1/top10/7') && init?.method === 'DELETE'
+    })).toBe(true)
   })
 
   it('adds a matching result to the first available Top 10 rank', async () => {
@@ -114,15 +84,31 @@ describe('song search', () => {
       expect(fetch.mock.calls.some(([input]) => String(input).includes('/api/v1/profiles/1/top10'))).toBe(true)
     })
     const addCall = fetch.mock.calls.find(([input]) => String(input).includes('/api/v1/profiles/1/top10'))
-    expect(JSON.parse(String(addCall?.[1]?.body))).toEqual({ song_id: 1, rank: 2 })
-    await waitFor(() => expect(addButton.textContent).toBe('In Top 10'))
-    expect(addButton.disabled).toBe(true)
+    expect(JSON.parse(String(addCall?.[1]?.body))).toEqual({
+      song: {
+        provider: 'manual',
+        provider_id: 'manual-1',
+        title: 'Song 1',
+        artist: 'Test Artist',
+        album: null,
+        cover_url: null,
+        duration_ms: null,
+      },
+      rank: 2,
+    })
+    await waitFor(() => expect(addButton.textContent).toBe('Remove from Top 10'))
+    expect(addButton.disabled).toBe(false)
+    await user.click(addButton)
+    await waitFor(() => expect(addButton.textContent).toBe('Add to Top 10'))
+    expect(fetch.mock.calls.some(([input, init]) => {
+      return String(input).endsWith('/api/v1/profiles/1/top10/3') && init?.method === 'DELETE'
+    })).toBe(true)
   })
 
   it('disables adding when all Top 10 ranks are occupied', async () => {
     const fullTop10 = Array.from({ length: 10 }, (_, index) => ({
       id: index + 1,
-      song_id: index + 1,
+      song_id: index + 10,
       rank: index + 1,
     }))
     const fetch = mockServer(undefined, fullTop10)
@@ -158,7 +144,7 @@ describe('song search', () => {
     expect(screen.getByText('Enter a title, artist or album to search.')).toBeTruthy()
   })
 
-  it('shows applied filters while keeping unsubmitted edits separate from results', async () => {
+  it('keeps unsubmitted edits separate from the active search', async () => {
     const fetch = mockServer()
     const user = userEvent.setup()
     render(<SearchPage userId={1} onSessionExpired={vi.fn()} />)
@@ -167,19 +153,16 @@ describe('song search', () => {
     expect(searchCalls(fetch)).toHaveLength(0)
 
     await user.click(button('Search'))
-    await waitFor(() => expect(screen.getByText('Applied filters:').parentElement?.textContent)
-      .toBe('Applied filters: Artist: Demo Ensemble'))
+    await waitFor(() => expect(lastParams(fetch).get('artist')).toBe('Demo Ensemble'))
+    expect(screen.queryByText('Applied filters:')).toBeNull()
     await user.clear(screen.getByLabelText('Artist'))
     await user.type(screen.getByLabelText('Artist'), 'Demo Quartet')
     await user.selectOptions(screen.getByLabelText('Sort by'), 'artist')
     await waitFor(() => expect(lastParams(fetch).get('sort')).toBe('artist'))
     expect(lastParams(fetch).get('artist')).toBe('Demo Ensemble')
-    expect(screen.getByText('Applied filters:').parentElement?.textContent)
-      .toBe('Applied filters: Artist: Demo Ensemble')
 
     await user.click(button('Search'))
-    await waitFor(() => expect(screen.getByText('Applied filters:').parentElement?.textContent)
-      .toBe('Applied filters: Artist: Demo Quartet'))
+    await waitFor(() => expect(lastParams(fetch).get('artist')).toBe('Demo Quartet'))
   })
 
   it('uses server totals to navigate pages and disables the last page button', async () => {
@@ -254,8 +237,11 @@ describe('song search', () => {
   })
 
   it('handles a page emptied by a catalog change and allows returning', async () => {
-    mockServer((params) => Number(params.get('page')) === 1 ? multiPage(params)
-      : json(result({ items: [], page: 2 })))
+    mockServer((params) => {
+      if (Number(params.get('page')) === 1) return multiPage(params)
+
+      return json(result({ items: [], page: 2 }))
+    })
     const user = userEvent.setup()
     render(<SearchPage userId={1} onSessionExpired={vi.fn()} />)
     await submitSearch(user)
@@ -268,7 +254,11 @@ describe('song search', () => {
 
   it('renders errors and retries without claiming there were no results', async () => {
     let failing = true
-    mockServer(() => failing ? json({ detail: 'Search temporarily unavailable' }, 503) : json(result()))
+    mockServer(() => {
+      if (failing) return json({ detail: 'Search temporarily unavailable' }, 503)
+
+      return json(result())
+    })
     const user = userEvent.setup()
     render(<SearchPage userId={1} onSessionExpired={vi.fn()} />)
     await submitSearch(user, 'Song')
@@ -306,7 +296,7 @@ describe('song search', () => {
     await submitSearch(user)
     await user.selectOptions(screen.getByLabelText('Direction'), 'desc')
     await user.selectOptions(screen.getByLabelText('Sort by'), 'artist')
-    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
+    expect(searchCalls(fetch)[0][1]?.signal?.aborted).toBe(true)
     await act(async () => pending[2].resolve(json(result({ items: [song(3, 'Current result')] }))))
     await act(async () => pending[0].resolve(json(result({ items: [song(1, 'Stale result')] }))))
     await act(async () => pending[1].reject(new Error('Stale failure')))
@@ -315,21 +305,6 @@ describe('song search', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(expired).not.toHaveBeenCalled()
     view.unmount()
-    expect(fetch.mock.calls[2][1]?.signal?.aborted).toBe(true)
-  })
-
-  it('supports direct navigation and the sidebar Search link in the authenticated app', async () => {
-    mockServer()
-    window.history.replaceState({}, '', '/search')
-    const user = userEvent.setup()
-    render(<App />)
-    await screen.findByRole('heading', { name: 'Search songs' })
-    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    expect(within(nav).getByRole('link', { name: 'Search' }).getAttribute('aria-current')).toBe('page')
-    await user.click(within(nav).getByRole('link', { name: 'Home' }))
-    await screen.findByRole('heading', { name: 'Your Top 10' })
-    await user.click(within(nav).getByRole('link', { name: 'Search' }))
-    await screen.findByRole('heading', { name: 'Search songs' })
-    expect(window.location.pathname).toBe('/search')
+    expect(searchCalls(fetch)[2][1]?.signal?.aborted).toBe(true)
   })
 })

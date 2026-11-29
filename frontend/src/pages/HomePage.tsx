@@ -1,17 +1,15 @@
 import {
   useEffect,
+  useRef,
   useState,
   type FormEvent,
 } from 'react'
 
+import HomeTop10Section from '../components/HomeTop10Section.tsx'
 import ProfileCard from '../components/ProfileCard.tsx'
 import ProfileComments from '../components/ProfileComments.tsx'
 import ProfileReactions from '../components/ProfileReactions.tsx'
-import SectionHeading from '../components/SectionHeading.tsx'
-import SongRows from '../components/SongRows.tsx'
-import Top10Editor, {
-  type SongDraft,
-} from '../components/Top10.tsx'
+import type { SongDraft } from '../components/Top10.tsx'
 import {
   api,
   getErrorMessage,
@@ -19,6 +17,7 @@ import {
   type User,
 } from '../lib/api.ts'
 import { compareTop10ByRank } from '../lib/format.ts'
+import { addManualSongToTop10, removeTop10Entry } from '../lib/top10Api.ts'
 import type { PresenceStatus } from '../websocket/useWebSocket.ts'
 import type { ApiFriend } from '../lib/friends.ts'
 
@@ -39,6 +38,7 @@ function createDraft(profile: ProfileData | null) {
   orderedEntries.sort(compareTop10ByRank)
 
   return orderedEntries.map((entry) => ({
+    entryId: entry.id,
     title: entry.song?.title ?? '',
     artist: entry.song?.artist ?? '',
   }))
@@ -82,8 +82,10 @@ export default function HomePage({
   const [editingTop10, setEditingTop10] = useState(false)
   const [draft, setDraft] = useState<SongDraft[]>([])
   const [savingTop10, setSavingTop10] = useState(false)
+  const [removingSong, setRemovingSong] = useState(false)
   const [top10Message, setTop10Message] = useState('')
   const [friendCount, setFriendCount] = useState<number | null>(null)
+  const removeRequest = useRef<AbortController | null>(null)
 
   useEffect(() => {
     let active = true
@@ -107,7 +109,6 @@ export default function HomePage({
       window.removeEventListener('focus', onFocus)
     }
   }, [user.id, notificationRevision])
-
   useEffect(() => {
     let cancelled = false
     const request = new AbortController()
@@ -140,6 +141,8 @@ export default function HomePage({
     setProfile(await loadProfile())
   }
 
+  useEffect(() => () => removeRequest.current?.abort(), [])
+
   function openTop10Editor() {
     setDraft(createDraft(profile))
     setTop10Message('')
@@ -157,13 +160,17 @@ export default function HomePage({
 
   function changeSongTitle(index: number, title: string) {
     setDraft((currentDraft) => currentDraft.map((song, songIndex) => {
-      return songIndex === index ? { ...song, title } : song
+      if (songIndex === index) return { ...song, title }
+
+      return song
     }))
   }
 
   function changeSongArtist(index: number, artist: string) {
     setDraft((currentDraft) => currentDraft.map((song, songIndex) => {
-      return songIndex === index ? { ...song, artist } : song
+      if (songIndex === index) return { ...song, artist }
+
+      return song
     }))
   }
 
@@ -174,10 +181,47 @@ export default function HomePage({
     ])
   }
 
-  function removeSong(index: number) {
-    setDraft((currentDraft) => {
-      return currentDraft.filter((_, songIndex) => songIndex !== index)
-    })
+  async function removeSong(index: number) {
+    const song = draft[index]
+
+    if (!song || removingSong) return
+
+    if (song.entryId === undefined) {
+      setDraft((currentDraft) => currentDraft.filter((_, songIndex) => songIndex !== index))
+      return
+    }
+
+    const entryId = song.entryId
+    const controller = new AbortController()
+    removeRequest.current = controller
+    setRemovingSong(true)
+    setTop10Message('')
+
+    try {
+      await removeTop10Entry(user.id, entryId, controller.signal)
+
+      if (!controller.signal.aborted) {
+        setDraft((currentDraft) => currentDraft.filter((item) => item.entryId !== entryId))
+        setProfile((current) => {
+          if (!current) return current
+
+          return {
+            ...current,
+            top10_entries: current.top10_entries?.filter((entry) => entry.id !== entryId),
+          }
+        })
+        setTop10Message('Song removed from your Top 10.')
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setTop10Message(getErrorMessage(reason, 'Could not remove this song.'))
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        removeRequest.current = null
+        setRemovingSong(false)
+      }
+    }
   }
 
   function moveSong(index: number, direction: -1 | 1) {
@@ -212,18 +256,40 @@ export default function HomePage({
     setTop10Message('')
 
     try {
-      const top10 = draft.map((song, index) => ({
-        provider: 'manual',
-        provider_id: `manual-${globalThis.crypto.randomUUID()}`,
-        title: song.title.trim(),
-        artist: song.artist.trim(),
-        rank: index + 1,
-      }))
+      const newSongs = draft.filter((song) => song.entryId === undefined)
 
-      await api('/api/v1/profiles/me', {
-        method: 'POST',
-        body: JSON.stringify({ top10 }),
-      })
+      if (newSongs.length > 0) {
+        const usedRanks = new Set(profile?.top10_entries?.map((entry) => entry.rank) ?? [])
+        const availableRanks = Array.from({ length: 10 }, (_, index) => index + 1)
+          .filter((rank) => !usedRanks.has(rank))
+
+        if (newSongs.length > availableRanks.length) {
+          setTop10Message('Your Top 10 does not have enough free positions.')
+          return
+        }
+
+        for (const [index, song] of newSongs.entries()) {
+          await addManualSongToTop10(
+            user.id,
+            song.title.trim(),
+            song.artist.trim(),
+            availableRanks[index],
+          )
+        }
+      } else {
+        const top10 = draft.map((song, index) => ({
+          provider: 'manual',
+          provider_id: `manual-${globalThis.crypto.randomUUID()}`,
+          title: song.title.trim(),
+          artist: song.artist.trim(),
+          rank: index + 1,
+        }))
+
+        await api('/api/v1/profiles/me', {
+          method: 'POST',
+          body: JSON.stringify({ top10 }),
+        })
+      }
 
       const refreshedProfile = await api<ProfileData>(
         '/api/v1/profiles/me',
@@ -239,105 +305,26 @@ export default function HomePage({
     }
   }
 
-  function renderTop10Message() {
-    if (!top10Message) {
-      return null
-    }
-
-    return (
-      <p className="social-state" role="status">
-        {top10Message}
-      </p>
-    )
-  }
-
-  function renderTop10Content() {
-    if (editingTop10) {
-      return (
-        <Top10Editor
-          draft={draft}
-          saving={savingTop10}
-          message={top10Message}
-          onSubmit={saveTop10}
-          onTitleChange={changeSongTitle}
-          onArtistChange={changeSongArtist}
-          onMoveSong={moveSong}
-          onRemoveSong={removeSong}
-          onAddSong={addSong}
-        />
-      )
-    }
-
-    if (loading) {
-      return <p className="social-state">Loading your Top 10…</p>
-    }
-
-    if (error) {
-      return <p className="social-state" role="alert">{error}</p>
-    }
-
-    const entries = profile?.top10_entries
-
-    if (entries && entries.length > 0) {
-      return <SongRows entries={entries} />
-    }
-
-    return (
-      <div className="empty-top10">
-        <p className="social-state">
-          Your Top 10 is empty. Add the songs you love.
-        </p>
-        <button
-          className="button button-outline"
-          type="button"
-          onClick={openTop10Editor}
-        >
-          Add your first song
-        </button>
-      </div>
-    )
-  }
-
-  function renderTop10Actions() {
-    if (editingTop10) {
-      return null
-    }
-
-    return (
-      <>
-        <button
-          className="add-song"
-          type="button"
-          onClick={openTop10Editor}
-        >
-          ＋ <span>Add a song to your list</span>
-        </button>
-        {renderTop10Message()}
-      </>
-    )
-  }
-
-  const editorButton = (
-    <button
-      className="button button-outline"
-      type="button"
-      onClick={toggleTop10Editor}
-    >
-      {editingTop10 ? 'Cancel' : 'Edit list'}
-    </button>
-  )
-
   return (
     <div className="home-grid">
-      <section className="card top10-card">
-        <SectionHeading
-          title="Your Top 10"
-          action={editorButton}
-        />
-
-        {renderTop10Content()}
-        {renderTop10Actions()}
-      </section>
+      <HomeTop10Section
+        profile={profile}
+        loading={loading}
+        error={error}
+        editing={editingTop10}
+        draft={draft}
+        saving={savingTop10}
+        removing={removingSong}
+        message={top10Message}
+        onToggleEditor={toggleTop10Editor}
+        onOpenEditor={openTop10Editor}
+        onSubmit={saveTop10}
+        onTitleChange={changeSongTitle}
+        onArtistChange={changeSongArtist}
+        onMoveSong={moveSong}
+        onRemoveSong={removeSong}
+        onAddSong={addSong}
+      />
 
       <aside className="right-rail">
         <ProfileCard
