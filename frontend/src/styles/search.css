@@ -56,7 +56,6 @@
 .search-song-info span,
 .search-song-meta { color: var(--muted); font-size: 0.875rem; }
 .search-song-meta { text-align: right; }
-.search-add-button { flex: 0 0 auto; align-self: center; }
 .search-prompt { color: var(--muted); }
 
 @media (max-width: 760px) {
@@ -64,5 +63,4 @@
   .search-controls { grid-template-columns: 1fr; }
 
   .search-results li { flex-wrap: wrap; }
-  .search-add-button { width: 100%; }
 }

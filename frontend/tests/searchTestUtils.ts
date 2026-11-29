@@ -2,7 +2,6 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 
-import type { Top10Entry } from '../src/lib/api.ts'
 import type { CatalogSong, SongSearchResponse } from '../src/lib/searchApi.ts'
 
 export function song(id: number, title = `Song ${id}`): CatalogSong {
@@ -31,36 +30,16 @@ export function json(body: unknown, status = 200) {
 
 export function mockServer(
   respond: (params: URLSearchParams) => Response | Promise<Response> = () => json(result()),
-  initialTop10: Top10Entry[] = [],
 ) {
-  const top10 = [...initialTop10]
   const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    void init
     const url = new URL(String(input), 'http://localhost')
 
     if (url.pathname === '/api/v1/auth/me') {
       return Promise.resolve(json({ id: 1, display_name: 'Listener' }))
     }
     if (url.pathname === '/api/v1/profiles/me') {
-      return Promise.resolve(json({ display_name: 'Listener', top10_entries: top10 }))
-    }
-    if (url.pathname === '/api/v1/profiles/1/top10') {
-      const body = JSON.parse(String(init?.body)) as {
-        song: CatalogSong & { provider_id: string }
-        rank: number
-      }
-      const entry = { id: top10.length + 1, song_id: 999, rank: body.rank }
-      top10.push(entry)
-      return Promise.resolve(json(entry, 201))
-    }
-
-    const deleteMatch = url.pathname.match(/^\/api\/v1\/profiles\/1\/top10\/(\d+)$/)
-
-    if (deleteMatch && init?.method === 'DELETE') {
-      const index = top10.findIndex((entry) => entry.id === Number(deleteMatch[1]))
-
-      if (index >= 0) top10.splice(index, 1)
-
-      return Promise.resolve(new Response(null, { status: 204 }))
+      return Promise.resolve(json({ display_name: 'Listener', top10_entries: [] }))
     }
     if (url.pathname !== '/api/v1/search/songs') throw new Error(`Unexpected URL: ${url}`)
 

@@ -1,31 +1,29 @@
-import type { FormEventHandler } from 'react'
-
 import type { ProfileData } from '../lib/api.ts'
+import type { SpotifySong } from '../lib/top10Api.ts'
 import SectionHeading from './SectionHeading.tsx'
 import SongRows from './SongRows.tsx'
 import Top10Editor, { type SongDraft } from './Top10.tsx'
+import Top10SongPicker from './Top10SongPicker.tsx'
 
 type Props = {
   profile: ProfileData | null
   loading: boolean
   error: string
   editing: boolean
+  pickerOpen: boolean
   draft: SongDraft[]
-  saving: boolean
   removing: boolean
+  adding: boolean
   message: string
   onToggleEditor: () => void
-  onOpenEditor: () => void
-  onSubmit: FormEventHandler<HTMLFormElement>
-  onTitleChange: (index: number, title: string) => void
-  onArtistChange: (index: number, artist: string) => void
-  onMoveSong: (index: number, direction: -1 | 1) => void
+  onOpenPicker: () => void
+  onClosePicker: () => void
+  onSelectSong: (song: SpotifySong) => Promise<void>
   onRemoveSong: (index: number) => void
-  onAddSong: () => void
 }
 
-function editorButtonLabel(editing: boolean) {
-  if (editing) return 'Cancel'
+function headerButtonLabel(editing: boolean, pickerOpen: boolean) {
+  if (editing || pickerOpen) return 'Cancel'
 
   return 'Edit list'
 }
@@ -35,33 +33,34 @@ export default function HomeTop10Section({
   loading,
   error,
   editing,
+  pickerOpen,
   draft,
-  saving,
   removing,
+  adding,
   message,
   onToggleEditor,
-  onOpenEditor,
-  onSubmit,
-  onTitleChange,
-  onArtistChange,
-  onMoveSong,
+  onOpenPicker,
+  onClosePicker,
+  onSelectSong,
   onRemoveSong,
-  onAddSong,
 }: Props) {
   function content() {
+    if (pickerOpen) {
+      return (
+        <>
+          <Top10SongPicker adding={adding} onSelect={onSelectSong} />
+          {message && <p className="social-state" role="status">{message}</p>}
+        </>
+      )
+    }
+
     if (editing) {
       return (
         <Top10Editor
           draft={draft}
-          saving={saving}
           removing={removing}
           message={message}
-          onSubmit={onSubmit}
-          onTitleChange={onTitleChange}
-          onArtistChange={onArtistChange}
-          onMoveSong={onMoveSong}
           onRemoveSong={onRemoveSong}
-          onAddSong={onAddSong}
         />
       )
     }
@@ -81,27 +80,37 @@ export default function HomeTop10Section({
   }
 
   function actions() {
-    if (editing) return null
+    if (editing || pickerOpen) return null
+
+    const entries = profile?.top10_entries ?? []
 
     return (
       <>
-        <button className="add-song" type="button" onClick={onOpenEditor}>
-          ＋ <span>Add a song to your list</span>
-        </button>
+        {entries.length < 10 && (
+          <button className="add-song" type="button" onClick={onOpenPicker}>
+            ＋ <span>Add a song to your list</span>
+          </button>
+        )}
         {message && <p className="social-state" role="status">{message}</p>}
       </>
     )
   }
 
-  const editorButton = (
-    <button className="button button-outline" type="button" onClick={onToggleEditor}>
-      {editorButtonLabel(editing)}
-    </button>
-  )
+  function headerAction() {
+    let action = onToggleEditor
+
+    if (pickerOpen) action = onClosePicker
+
+    return (
+      <button className="button button-outline" type="button" onClick={action}>
+        {headerButtonLabel(editing, pickerOpen)}
+      </button>
+    )
+  }
 
   return (
     <section className="card top10-card">
-      <SectionHeading title="Your Top 10" action={editorButton} />
+      <SectionHeading title="Your Top 10" action={headerAction()} />
       {content()}
       {actions()}
     </section>
