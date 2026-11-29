@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import HomeTop10Section from '../components/HomeTop10Section.tsx'
 import ProfileCard from '../components/ProfileCard.tsx'
 import ProfileComments from '../components/ProfileComments.tsx'
 import ProfileReactions from '../components/ProfileReactions.tsx'
-import type { SongDraft } from '../components/Top10.tsx'
 import { api, getErrorMessage, type ProfileData, type User } from '../lib/api.ts'
 import {
-  compareTop10ByRank,
-  top10SongArtist,
-  top10SongTitle,
-} from '../lib/format.ts'
+  createTop10Draft,
+  moveTop10Draft,
+  saveTop10Draft,
+  type SongDraft,
+} from '../lib/top10Editor.ts'
 import { loadProfile } from '../lib/profileApi.ts'
 import {
   addSpotifyTop10Entry,
@@ -28,18 +28,6 @@ type HomePageProps = {
   notificationRevision?: number
 }
 
-function createDraft(profile: ProfileData | null): SongDraft[] {
-  const orderedEntries = [...(profile?.top10_entries ?? [])]
-  orderedEntries.sort(compareTop10ByRank)
-
-  return orderedEntries.map((entry) => ({
-    entryId: entry.id,
-    songId: entry.song_id,
-    title: top10SongTitle(entry),
-    artist: top10SongArtist(entry),
-  }))
-}
-
 export default function HomePage({
   user,
   presenceStatus,
@@ -51,6 +39,7 @@ export default function HomePage({
   const [editingTop10, setEditingTop10] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [draft, setDraft] = useState<SongDraft[]>([])
+  const [savingTop10, setSavingTop10] = useState(false)
   const [removingSong, setRemovingSong] = useState(false)
   const [addingSong, setAddingSong] = useState(false)
   const [top10Message, setTop10Message] = useState('')
@@ -112,7 +101,7 @@ export default function HomePage({
       return
     }
 
-    setDraft(createDraft(profile))
+    setDraft(createTop10Draft(profile))
     setTop10Message('')
     setTop10ActionError('')
     setPickerOpen(false)
@@ -224,7 +213,7 @@ export default function HomePage({
 
         if (!controller.signal.aborted) {
           setProfile(refreshedProfile)
-          setDraft(createDraft(refreshedProfile))
+          setDraft(createTop10Draft(refreshedProfile))
         }
       } catch (reason) {
         if (!controller.signal.aborted) {
@@ -246,6 +235,32 @@ export default function HomePage({
     }
   }
 
+  function moveSong(index: number, direction: -1 | 1) {
+    setDraft((currentDraft) => {
+      return moveTop10Draft(currentDraft, index, direction)
+    })
+  }
+
+  async function saveTop10(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSavingTop10(true)
+    setTop10Message('')
+
+    const result = await saveTop10Draft(user.id, profile, draft)
+
+    if (result.profile) {
+      setProfile(result.profile)
+      setDraft(createTop10Draft(result.profile))
+    }
+    if (result.error) {
+      setTop10Message(result.error)
+    } else {
+      setEditingTop10(false)
+      setTop10Message('Top 10 saved.')
+    }
+    setSavingTop10(false)
+  }
+
   return (
     <div className="home-grid">
       <HomeTop10Section
@@ -255,6 +270,7 @@ export default function HomePage({
         editing={editingTop10}
         pickerOpen={pickerOpen}
         draft={draft}
+        saving={savingTop10}
         removing={removingSong}
         adding={addingSong}
         message={top10Message}
@@ -264,6 +280,8 @@ export default function HomePage({
         onClosePicker={closePicker}
         onSelectSong={addSong}
         isSongSelected={spotifySongInTop10}
+        onSubmit={saveTop10}
+        onMoveSong={moveSong}
         onRemoveSong={removeSong}
       />
 

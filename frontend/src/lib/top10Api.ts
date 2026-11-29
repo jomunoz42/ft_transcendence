@@ -91,3 +91,51 @@ export function removeTop10Entry(
     signal,
   })
 }
+
+export function moveTop10Entry(
+  userId: number,
+  entryId: number,
+  rank: number,
+) {
+  return api<Top10Entry>(`/api/v1/profiles/${userId}/top10/${entryId}`, {
+    method: 'POST',
+    body: JSON.stringify({ rank }),
+  })
+}
+
+export async function saveTop10Order(
+  userId: number,
+  entries: Top10Entry[],
+  orderedEntryIds: number[],
+) {
+  const rankByEntryId = new Map(entries.map((entry) => [entry.id, entry.rank]))
+  const entryIdByRank = new Map(entries.map((entry) => [entry.rank, entry.id]))
+
+  for (const [index, entryId] of orderedEntryIds.entries()) {
+    const targetRank = index + 1
+    const currentRank = rankByEntryId.get(entryId)
+
+    if (currentRank === undefined) {
+      throw new Error('Could not find a Top 10 entry while saving its order.')
+    }
+
+    if (currentRank === targetRank) {
+      continue
+    }
+
+    const displacedEntryId = entryIdByRank.get(targetRank)
+
+    await moveTop10Entry(userId, entryId, targetRank)
+
+    rankByEntryId.set(entryId, targetRank)
+    entryIdByRank.set(targetRank, entryId)
+
+    if (displacedEntryId === undefined) {
+      entryIdByRank.delete(currentRank)
+      continue
+    }
+
+    rankByEntryId.set(displacedEntryId, currentRank)
+    entryIdByRank.set(currentRank, displacedEntryId)
+  }
+}
