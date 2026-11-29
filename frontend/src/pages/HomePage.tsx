@@ -1,22 +1,24 @@
-import { useEffect, useState } from 'react'
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+} from 'react'
 
 import ProfileCard from '../components/ProfileCard.tsx'
 import ProfileComments from '../components/ProfileComments.tsx'
 import ProfileReactions from '../components/ProfileReactions.tsx'
 import SectionHeading from '../components/SectionHeading.tsx'
 import SongRows from '../components/SongRows.tsx'
-import Top10SongPicker from '../components/Top10SongPicker.tsx'
+import Top10Editor, {
+  type SongDraft,
+} from '../components/Top10.tsx'
 import {
   api,
   getErrorMessage,
   type ProfileData,
-  type Top10Entry,
   type User,
 } from '../lib/api.ts'
-import {
-  addTop10Entry,
-  type SpotifySong,
-} from '../lib/top10Api.ts'
+import { compareTop10ByRank } from '../lib/format.ts'
 import type { PresenceStatus } from '../websocket/useWebSocket.ts'
 import type { ApiFriend } from '../lib/friends.ts'
 
@@ -26,20 +28,47 @@ type HomePageProps = {
   notificationRevision?: number
 }
 
-function firstAvailableRank(entries: Top10Entry[] = []) {
-  const usedRanks = new Set(entries.map((entry) => entry.rank))
+function createDraft(profile: ProfileData | null) {
+  const entries = profile?.top10_entries
 
-  for (let rank = 1; rank <= 10; rank += 1) {
-    if (!usedRanks.has(rank)) {
-      return rank
-    }
+  if (!entries) {
+    return []
   }
 
-  return null
+  const orderedEntries = [...entries]
+  orderedEntries.sort(compareTop10ByRank)
+
+  return orderedEntries.map((entry) => ({
+    title: entry.song?.title ?? '',
+    artist: entry.song?.artist ?? '',
+  }))
 }
 
 function loadProfile(signal?: AbortSignal) {
   return api<ProfileData>('/api/v1/profiles/me', { signal })
+}
+
+function validateDraft(draft: SongDraft[]) {
+  const songKeys = new Set<string>()
+
+  for (const song of draft) {
+    const title = song.title.trim()
+    const artist = song.artist.trim()
+
+    if (!title || !artist) {
+      return 'Every song needs a title and artist.'
+    }
+
+    const songKey = `${title.toLocaleLowerCase()}\u0000${artist.toLocaleLowerCase()}`
+
+    if (songKeys.has(songKey)) {
+      return 'The same song cannot appear more than once.'
+    }
+
+    songKeys.add(songKey)
+  }
+
+  return ''
 }
 
 export default function HomePage({
@@ -50,8 +79,9 @@ export default function HomePage({
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [addingSong, setAddingSong] = useState(false)
+  const [editingTop10, setEditingTop10] = useState(false)
+  const [draft, setDraft] = useState<SongDraft[]>([])
+  const [savingTop10, setSavingTop10] = useState(false)
   const [top10Message, setTop10Message] = useState('')
   const [friendCount, setFriendCount] = useState<number | null>(null)
 
@@ -89,7 +119,7 @@ export default function HomePage({
           setError('')
         }
       })
-      .catch((reason: unknown) => {
+      .catch((reason) => {
         if (!cancelled) {
           setError(getErrorMessage(reason, 'Could not load your Top 10.'))
         }
@@ -110,42 +140,106 @@ export default function HomePage({
     setProfile(await loadProfile())
   }
 
-  function openPicker() {
+  function openTop10Editor() {
+    setDraft(createDraft(profile))
     setTop10Message('')
-    setPickerOpen(true)
+    setEditingTop10(true)
   }
 
-  function closePicker() {
-    setTop10Message('')
-    setPickerOpen(false)
-  }
-
-  async function addSong(song: SpotifySong) {
-    const rank = firstAvailableRank(profile?.top10_entries)
-
-    if (rank === null) {
-      setTop10Message('Your Top 10 already has ten songs.')
+  function toggleTop10Editor() {
+    if (editingTop10) {
+      setEditingTop10(false)
       return
     }
 
-    setAddingSong(true)
+    openTop10Editor()
+  }
+
+  function changeSongTitle(index: number, title: string) {
+    setDraft((currentDraft) => currentDraft.map((song, songIndex) => {
+      return songIndex === index ? { ...song, title } : song
+    }))
+  }
+
+  function changeSongArtist(index: number, artist: string) {
+    setDraft((currentDraft) => currentDraft.map((song, songIndex) => {
+      return songIndex === index ? { ...song, artist } : song
+    }))
+  }
+
+  function addSong() {
+    setDraft((currentDraft) => [
+      ...currentDraft,
+      { title: '', artist: '' },
+    ])
+  }
+
+  function removeSong(index: number) {
+    setDraft((currentDraft) => {
+      return currentDraft.filter((_, songIndex) => songIndex !== index)
+    })
+  }
+
+  function moveSong(index: number, direction: -1 | 1) {
+    const targetIndex = index + direction
+
+    if (targetIndex < 0 || targetIndex >= draft.length) {
+      return
+    }
+
+    setDraft((currentDraft) => {
+      const reorderedDraft = [...currentDraft]
+      const currentSong = reorderedDraft[index]
+
+      reorderedDraft[index] = reorderedDraft[targetIndex]
+      reorderedDraft[targetIndex] = currentSong
+
+      return reorderedDraft
+    })
+  }
+
+  async function saveTop10(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const validationMessage = validateDraft(draft)
+
+    if (validationMessage) {
+      setTop10Message(validationMessage)
+      return
+    }
+
+    setSavingTop10(true)
     setTop10Message('')
 
     try {
-      await addTop10Entry(user.id, song, rank)
+      const top10 = draft.map((song, index) => ({
+        provider: 'manual',
+        provider_id: `manual-${globalThis.crypto.randomUUID()}`,
+        title: song.title.trim(),
+        artist: song.artist.trim(),
+        rank: index + 1,
+      }))
 
-      const refreshedProfile = await loadProfile()
+      await api('/api/v1/profiles/me', {
+        method: 'POST',
+        body: JSON.stringify({ top10 }),
+      })
+
+      const refreshedProfile = await api<ProfileData>(
+        '/api/v1/profiles/me',
+      )
+
       setProfile(refreshedProfile)
-      setPickerOpen(false)
-      setTop10Message(`${song.title} was added to your Top 10.`)
+      setEditingTop10(false)
+      setTop10Message('Top 10 saved.')
     } catch (reason) {
-      setTop10Message(getErrorMessage(reason, 'Could not add this song.'))
+      setTop10Message(getErrorMessage(reason, 'Could not save your Top 10.'))
     } finally {
-      setAddingSong(false)
+      setSavingTop10(false)
     }
   }
 
-  function renderMessage() {
+  function renderTop10Message() {
     if (!top10Message) {
       return null
     }
@@ -158,35 +252,28 @@ export default function HomePage({
   }
 
   function renderTop10Content() {
-    if (pickerOpen) {
+    if (editingTop10) {
       return (
-        <>
-          <Top10SongPicker
-            adding={addingSong}
-            onSelect={addSong}
-          />
-          {renderMessage()}
-        </>
+        <Top10Editor
+          draft={draft}
+          saving={savingTop10}
+          message={top10Message}
+          onSubmit={saveTop10}
+          onTitleChange={changeSongTitle}
+          onArtistChange={changeSongArtist}
+          onMoveSong={moveSong}
+          onRemoveSong={removeSong}
+          onAddSong={addSong}
+        />
       )
     }
 
     if (loading) {
-      return (
-        <p className="social-state">
-          Loading your Top 10…
-        </p>
-      )
+      return <p className="social-state">Loading your Top 10…</p>
     }
 
     if (error) {
-      return (
-        <p
-          className="social-state"
-          role="alert"
-        >
-          {error}
-        </p>
-      )
+      return <p className="social-state" role="alert">{error}</p>
     }
 
     const entries = profile?.top10_entries
@@ -200,52 +287,52 @@ export default function HomePage({
         <p className="social-state">
           Your Top 10 is empty. Add the songs you love.
         </p>
+        <button
+          className="button button-outline"
+          type="button"
+          onClick={openTop10Editor}
+        >
+          Add your first song
+        </button>
       </div>
     )
   }
 
   function renderTop10Actions() {
-    if (pickerOpen) {
+    if (editingTop10) {
       return null
     }
 
-    const entries = profile?.top10_entries ?? []
-
     return (
       <>
-        {entries.length < 10 && (
-          <button
-            className="add-song"
-            type="button"
-            disabled={loading || Boolean(error)}
-            onClick={openPicker}
-          >
-            ＋ <span>Add a song to your list</span>
-          </button>
-        )}
-
-        {renderMessage()}
+        <button
+          className="add-song"
+          type="button"
+          onClick={openTop10Editor}
+        >
+          ＋ <span>Add a song to your list</span>
+        </button>
+        {renderTop10Message()}
       </>
     )
   }
 
-  const pickerAction = pickerOpen ? (
+  const editorButton = (
     <button
-      className="text-button"
+      className="button button-outline"
       type="button"
-      disabled={addingSong}
-      onClick={closePicker}
+      onClick={toggleTop10Editor}
     >
-      Cancel
+      {editingTop10 ? 'Cancel' : 'Edit list'}
     </button>
-  ) : undefined
+  )
 
   return (
     <div className="home-grid">
       <section className="card top10-card">
         <SectionHeading
           title="Your Top 10"
-          action={pickerAction}
+          action={editorButton}
         />
 
         {renderTop10Content()}
