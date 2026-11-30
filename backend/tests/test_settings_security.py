@@ -3,6 +3,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth.constants import SESSION_COOKIE_NAME
+from app.auth.sessions import start_session
+from app.db.models import OAuthAccount, Profile, User
 from app.main import app
 
 API = "/api/v1"
@@ -74,3 +77,32 @@ def test_an_email_change_keeps_other_sessions(alice):
 
 def test_an_empty_update_needs_no_password(alice):
     assert alice.post(f"{API}/settings", json={}).status_code == 200
+
+
+@pytest.fixture
+def oauth_only(session, client):
+    """A user who signed up with 42 (no password hash), logged in on `client`; returns the user."""
+    user = User(email="oauth@x.com", password_hash=None)
+    user.profile = Profile(display_name="OAuth")
+    session.add(user)
+    session.flush()
+    session.add(OAuthAccount(provider="42", provider_id="settings-test", user_id=user.id))
+    client.cookies.set(SESSION_COOKIE_NAME, start_session(session, user))
+    session.commit()
+    return user
+
+
+@pytest.mark.parametrize("change", [
+    {"email": "new@x.com"},
+    {"password": "brand-new-pass"},
+    {"email": "new@x.com", "current_password": "anything"},
+    {"password": "brand-new-pass", "current_password": "anything"},
+])
+def test_an_account_without_a_password_cannot_change_its_login_and_changes_nothing(session, client, oauth_only, change):
+    response = client.post(f"{API}/settings", json=change)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "This account has no password; it signs in with 42"
+    session.refresh(oauth_only)
+    assert oauth_only.email == "oauth@x.com"
+    assert oauth_only.password_hash is None

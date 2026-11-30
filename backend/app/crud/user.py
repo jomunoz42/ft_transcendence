@@ -19,13 +19,16 @@ def update_user(user_id: int, data: UserUpdate, session: Session):
 	"""Change the user's email and/or password with the same rules as registration.
 
 	Either change needs the current password. Raises 422 on bad input or a missing
-	current password, 403 if it is wrong, 409 if the email is taken; never commits.
+	current password, 403 if it is wrong or the account has none (42 login only),
+	409 if the email is taken; never commits.
 	"""
 	email = check_email(data.email) if data.email is not None else None
 	if data.password is not None:
 		check_password(data.password)
 	user = session.query(User).where(User.id == user_id).first()
 	if email is not None or data.password is not None:
+		if user.password_hash is None:
+			raise errors.HTTP_403_NO_PASSWORD
 		if data.current_password is None:
 			raise errors.http_422_registration("current_password", "required")
 		if not verify_password(data.current_password, user.password_hash):
