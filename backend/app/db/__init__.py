@@ -33,7 +33,7 @@ def _me(user: User) -> dict:
 
 def _me_profile(profile: Profile) -> dict:
     """The user fields the API may show; never the password hash."""
-    return {"id": profile.id, "display_name": profile.display_name, "avatar_url": profile.avatar_url, "bio": profile.bio, "is_top10_public": profile.is_top10_public, "is_online": profile.is_online}
+    return {"id": profile.id, "display_name": profile.display_name, "avatar_url": profile.avatar_url, "bio": profile.bio, "is_top10_public": profile.is_top10_public}
 
 def _public(user: User) -> dict:
     """The user fields the API may show; never the password hash."""
