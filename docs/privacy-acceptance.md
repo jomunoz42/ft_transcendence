@@ -1,5 +1,31 @@
 # Issue #57 acceptance evidence
 
+## Final OAuth and avatar reconciliation, 30 November 2026
+
+PR #87 was rebased onto `origin/main` at `5263a86`, including the final #65
+revision `82f84a5`, #86, #97, and #98. In a separate disposable PostgreSQL 17
+container, the combined regression test verified a version 4 export containing
+both the exact stored avatar WebP and the authenticated user's linked 42
+identity. It also verified confirmed deletion of an OAuth-only user's account,
+avatar, identity link, and sessions. Existing export tests covered password
+accounts, requester scoping, and messages in both directions; deletion tests
+covered message cascades and unrelated conversations.
+
+Fresh migration and upgrade from the preceding avatar schema both reached the
+single Alembic head `3c7f0a9b2d41`; `alembic check` found no schema drift.
+Focused GDPR, OAuth, validation, and migration tests: **121 passed**. The full
+backend suite with synthetic legacy Victor/Luna fixtures: **1,043 passed,
+1 skipped, 1 failed**. The sole failure was the previously documented Spotify
+search case, `test_backend_authorized[req21-exp21]`, because
+`SPOTIFY_CLIENT_ID` was intentionally unavailable. Frontend: **58 passed**;
+typecheck, lint, and production build passed. Lint reported one warning in
+`useNotifications.ts`. The container suite skipped the Docker-dependent Caddy
+logging integration test; the same test passed separately on the host against
+an isolated Caddy container.
+
+The older browser and PostgreSQL 18.6 evidence below is historical; it does
+not establish a browser rerun of the final combined revision.
+
 Revalidated on 26 November 2026 in an isolated local branch rebased onto
 `origin/main` at `e281ed9` (including PR #77's Message model and PR #79's
 Caddy limit). PR #78 was not in that main revision. The backend comparison
@@ -133,13 +159,18 @@ HTTPS address and Mailpit at `http://127.0.0.1:8025`. Use throwaway accounts.
    `docs/advanced-search.md` on this disposable deployment.
 2. As Alice, open **Settings → Privacy and account** and select **Download my
    data**. Confirm that the browser saves `myplaylist-data.json`, the file is
-   readable JSON with `format_version: 3`, and its account email belongs to
+   readable JSON with `format_version: 4`, and its account email belongs to
    Alice. The `messages` array should contain any messages Alice sent or
    received, each once, with `id`, `sender_id`, `recipient_id`, `body`, and
    `created_at`. It should exclude conversations between other accounts.
    Check that no password hash, session token, or raw notification key appears.
-   Mailpit should show an export confirmation for
-   Alice. The download should work even if that email cannot be delivered.
+   Mailpit should show an export confirmation for Alice with no attachment.
+   Upload a custom avatar first and verify its Base64 `avatar.data` decodes to
+   the stored WebP; after removal, `avatar` must be `null`. The download
+   should include only Alice's linked 42 identity in `oauth_accounts`, or an
+   empty array if she has no linked account. The same export must include her
+   avatar and messages when present. The download should work even if that
+   email cannot be delivered.
 3. Select **Email me a deletion token**. Confirm that Settings shows the
    15-minute expiry and five-minute request cooldown. Mailpit should show the
    challenge email. Check that the token never appears in the address bar.
@@ -164,9 +195,12 @@ HTTPS address and Mailpit at `http://127.0.0.1:8025`. Use throwaway accounts.
 
 - The native Chromium acceptance above passed. The steps above remain useful
   for a later Compose, Caddy, PostgreSQL 17 and Mailpit verification.
-- Avatar export is deferred until PR #75's schema lands.
-- OAuth-only deletion must be exercised after PR #65 merges. The current
-  deletion flow uses a session and email token, not a password.
+- Avatar export includes the account's stored WebP as Base64, or `null` when
+  there is no custom avatar. The earlier browser acceptance predates this
+  addition; rerun it on a disposable deployment before production release.
+- The combined OAuth-only deletion and avatar cleanup are covered by the
+  synthetic PostgreSQL regression test; a browser repeat remains useful on a
+  disposable deployment. The deletion flow uses a session and email token.
 - Accounts soft-deleted under earlier versions are not automatically erased.
   Inventory and remediate them in a separate, reviewed operation; do not run
   that operation as part of this feature.

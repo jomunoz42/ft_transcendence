@@ -5,8 +5,19 @@
 `POST /api/v1/privacy/export` requires an authenticated session. It returns a
 versioned, indented UTF-8 JSON attachment containing the account, profile,
 ranked Top 10, friendships, outgoing blocks, authored comments and reactions,
-received notifications, messages sent or received by the requester, and
-deletion-request timing when applicable. The current format version is 3.
+received notifications, messages sent or received by the requester, linked 42
+account identities (`oauth_accounts`), and deletion-request timing when
+applicable. The current format version is 4.
+The additive `avatar` field is `null` when no custom avatar is stored; the
+shared default image is not exported. For a custom avatar it contains
+`{"media_type":"image/webp","encoding":"base64","data":"..."}`. Decode
+`data` as Base64 to recover the exact normalized WebP bytes stored for the
+authenticated account. The profile's existing `avatar_url` remains included.
+The `oauth_accounts` array contains only this user's linked accounts as
+`{"provider":"42","provider_id":"...","created_at":"..."}` records. It is
+empty for a password account without a linked provider. Version 4 includes
+both `avatar` and `oauth_accounts`, so consumers can distinguish it from
+version 3. The avatar export requires no database migration.
 Each message appears once with its ID, sender ID, recipient ID, body and
 creation timestamp. The response is marked `Cache-Control: no-store`.
 The export is generated in memory and is not saved on the server or sent by
@@ -18,7 +29,7 @@ The backend attempts to send a confirmation email to the account address.
 `X-Confirmation-Email` is `sent` or `failed`. An SMTP failure is logged without
 address, credentials, message content, or tokens; **it does not prevent the
 user from downloading their data**. The confirmation email contains no export
-data or download link.
+data, attachment, or download link.
 
 SMTP is configured with `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`,
 `SMTP_SECURITY` (`starttls` or `ssl`), `SMTP_TIMEOUT_SECONDS`, and optional
@@ -58,8 +69,10 @@ two users deleting at once cannot deadlock through reciprocal notifications.
 The transaction then locks the account row, anonymizes any retained
 notifications that name it as actor, and deletes the account. Existing FK
 cascades remove its profile, Top 10, friendships, blocks, comments, reactions,
-messages in either direction, sessions, notifications, and deletion request.
-Shared songs, unrelated conversations, and unrelated users
+messages in either direction, sessions, notifications, linked OAuth identities,
+and deletion request.
+The user's uploaded avatar is removed by the existing `avatars.user_id`
+foreign-key cascade. Shared songs, unrelated conversations, and unrelated users
 remain. Comments and reactions on the deleted user's Top 10 also disappear
 because that shared resource no longer exists. The old unconfirmed
 `DELETE /api/v1/settings` route is removed.
