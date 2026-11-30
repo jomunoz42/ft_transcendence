@@ -12,7 +12,7 @@ from app.db.models import (
 )
 from app.notifications import MESSAGES
 
-EXPORT_VERSION = 4
+EXPORT_VERSION = 5
 
 
 def _timestamp(value: datetime.datetime | None) -> str | None:
