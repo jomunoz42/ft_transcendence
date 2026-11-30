@@ -30,6 +30,7 @@ flowchart LR
     browser["User browser"]
     operator["Host loopback<br/>127.0.0.1"]
     spotify["Spotify Accounts + Web API<br/>(external provider)"]
+    ft42["42 OAuth + profile API<br/>(external provider)"]
 
     subgraph compose["Docker Compose default network"]
         caddy["Caddy<br/>TLS termination + HTTP redirect<br/>host ports 80, 443"]
@@ -53,6 +54,9 @@ flowchart LR
     caddy -->|"HTTP REST / WS :8000<br/>/api/* and /ws"| backend
     backend -->|"SQLAlchemy / Alembic<br/>TCP :5432"| postgres
     backend -->|"HTTPS token + song search"| spotify
+    browser -->|"HTTPS authorization + consent"| ft42
+    ft42 -->|"HTTPS callback via Caddy"| caddy
+    backend -->|"HTTPS code exchange + profile"| ft42
     prometheus -->|"HTTP GET :8000/metrics<br/>every 15 seconds"| backend
     grafana -->|"HTTP queries :9090"| prometheus
     operator -->|"127.0.0.1:5432 (default)"| postgres
@@ -64,7 +68,7 @@ flowchart LR
     grafana -.- grafana_vol
 ```
 
-Caddy serves the Vite frontend and sends `/api/*` and `/ws` directly to FastAPI. Browser traffic uses HTTPS/WSS; proxy traffic inside Compose uses HTTP/WS. Only Caddy publishes ports on all host interfaces. PostgreSQL, Prometheus, and Grafana publish loopback-only ports; the frontend and backend have no host ports. The PostgreSQL host port defaults to 5432 and can be changed with `POSTGRES_PORT`. The backend runs Alembic migrations before starting. Spotify is the only merged external API integration shown here; 42 OAuth has not merged into `main`. Avatar upload is available, and confirmed account deletion permanently removes the user row and its dependent data.
+Caddy serves the Vite frontend and sends `/api/*` and `/ws` directly to FastAPI. Browser traffic uses HTTPS/WSS; proxy traffic inside Compose uses HTTP/WS. Only Caddy publishes ports on all host interfaces. PostgreSQL, Prometheus, and Grafana publish loopback-only ports; the frontend and backend have no host ports. The PostgreSQL host port defaults to 5432 and can be changed with `POSTGRES_PORT`. The backend runs Alembic migrations before starting. Spotify song search and 42 OAuth are the merged external API integrations shown here. For 42 login, the browser visits the provider's consent page, its callback returns through Caddy, and the backend exchanges the code and fetches the profile over HTTPS. Avatar upload is available, and confirmed account deletion permanently removes the user row and its dependent data.
 
 ## Database Schema
 
