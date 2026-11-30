@@ -20,12 +20,13 @@ def update_user(user_id: int, data: UserUpdate, session: Session):
 
 	Either change needs the current password. Raises 422 on bad input or a missing
 	current password, 403 if it is wrong or the account has none (42 login only),
-	409 if the email is taken; never commits.
+	409 if the email is taken; never commits. Locks the user row, so two changes
+	at once run one after the other and the second is checked against the new password.
 	"""
 	email = check_email(data.email) if data.email is not None else None
 	if data.password is not None:
 		check_password(data.password)
-	user = session.query(User).where(User.id == user_id).first()
+	user = session.query(User).where(User.id == user_id).with_for_update().populate_existing().first()
 	if email is not None or data.password is not None:
 		if user.password_hash is None:
 			raise errors.HTTP_403_NO_PASSWORD
