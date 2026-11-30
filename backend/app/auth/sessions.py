@@ -68,3 +68,10 @@ def user_for_token(session: Session, token: str | None) -> User | None:
 def end_session(session: Session, token: str) -> None:
     """Log this token out. An unknown or already-ended token is ignored. Never commits."""
     session.execute(delete(UserSession).where(UserSession.token_hash == _hash(token)))
+
+
+def end_other_sessions(session: Session, user_id: int, keep_token: str) -> None:
+    """Log the user out everywhere except the browser holding `keep_token`. Never commits."""
+    session.execute(
+        delete(UserSession).where(UserSession.user_id == user_id, UserSession.token_hash != _hash(keep_token))
+    )
