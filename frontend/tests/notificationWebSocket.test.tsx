@@ -29,6 +29,7 @@ function ConnectedNotifications({ enabled = true, userId = 1 }) {
   const socket = useWebSocket(enabled, userId)
   return <>
     <output aria-label="Connection status">{socket.status}</output>
+    <output aria-label="Messages revision">{socket.messagesRevision}</output>
     <output aria-label="Online friends">{[...socket.onlineIds].join(',')}</output>
     {enabled && <NotificationBell key={userId} revision={socket.notificationRevision}
       connectionStatus={socket.status} onSessionExpired={expired} />}
@@ -65,6 +66,15 @@ it('uses one socket and refreshes REST for notification signals without trusting
   expect(fetch.mock.calls.length).toBeGreaterThan(before)
   expect(Socket.instances).toHaveLength(1)
   expect(screen.getByLabelText('Online friends').textContent).toBe('5')
+})
+
+it('signals REST chat refresh after the first snapshot and on messages_changed', async () => {
+  notificationsServer([notification(1)])
+  render(<ConnectedNotifications />)
+  await connect()
+  expect(screen.getByLabelText('Messages revision').textContent).toBe('1')
+  await act(async () => Socket.instances[0].message({ type: 'messages_changed', data: { body: 'untrusted' } }))
+  expect(screen.getByLabelText('Messages revision').textContent).toBe('2')
 })
 
 it('resynchronizes offline notifications after reconnection and the first presence snapshot', async () => {

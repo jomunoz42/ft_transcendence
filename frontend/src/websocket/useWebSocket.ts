@@ -14,6 +14,7 @@ type PresenceMessage =
   | { type: 'presence_snapshot'; data: { online_user_ids: number[] } }
   | { type: 'presence'; data: { user_id: number; online: boolean } }
   | { type: 'notification'; data: { id: number } }
+  | { type: 'messages_changed'; data: Record<string, never> }
 
 function parsePresenceMessage(value: unknown): PresenceMessage | null {
   if (typeof value !== 'string') return null
@@ -31,6 +32,10 @@ function parsePresenceMessage(value: unknown): PresenceMessage | null {
 
   const candidate = message as { type: unknown; data: unknown }
   if (typeof candidate.data !== 'object' || candidate.data === null) return null
+
+  if (candidate.type === 'messages_changed' && !Array.isArray(candidate.data)) {
+    return { type: 'messages_changed', data: {} }
+  }
 
   if (candidate.type === 'notification' && 'id' in candidate.data) {
     const id = candidate.data.id
@@ -60,6 +65,7 @@ export function useWebSocket(enabled: boolean, userId?: number) {
   const [status, setStatus] = useState<PresenceStatus>('disabled')
   const [onlineIds, setOnlineIds] = useState<Set<number>>(() => new Set())
   const [notificationRevision, setNotificationRevision] = useState(0)
+  const [messagesRevision, setMessagesRevision] = useState(0)
 
   useEffect(() => {
     if (!enabled) return
@@ -148,8 +154,14 @@ export function useWebSocket(enabled: boolean, userId?: number) {
           return
         }
 
+        if (message.type === 'messages_changed') {
+          if (synchronized) setMessagesRevision((value) => value + 1)
+          return
+        }
+
         if (message.type === 'presence_snapshot') {
           if (!synchronized) setNotificationRevision((value) => value + 1)
+          if (!synchronized) setMessagesRevision((value) => value + 1)
           synchronized = true
           attempts = 0
           clearSnapshotTimer()
@@ -195,5 +207,5 @@ export function useWebSocket(enabled: boolean, userId?: number) {
     }
   }, [enabled, userId])
 
-  return { status: enabled ? status : 'disabled', onlineIds: enabled ? onlineIds : emptyOnlineIds, notificationRevision }
+  return { status: enabled ? status : 'disabled', onlineIds: enabled ? onlineIds : emptyOnlineIds, notificationRevision, messagesRevision }
 }

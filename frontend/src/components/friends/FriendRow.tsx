@@ -131,6 +131,12 @@ export function FriendRow({
 
       <div className="friend-row-actions">
         <Link
+          to={`/messages/${profile.user_id}`}
+          className="button button-outline friend-view"
+        >
+          Message
+        </Link>
+        <Link
           to={profilePath}
           className="button button-outline friend-view"
         >

@@ -1,0 +1,84 @@
+.conversation-card {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+}
+
+.conversation-card h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.conversation-back {
+  width: fit-content;
+  color: var(--green);
+  font-size: 12px;
+}
+
+.conversation-messages {
+  display: grid;
+  gap: 12px;
+  max-height: 55vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.conversation-messages li {
+  max-width: 85%;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.conversation-messages li.conversation-own {
+  justify-self: end;
+  background: var(--soft-green);
+}
+
+.conversation-messages strong,
+.conversation-messages time {
+  font-size: 11px;
+}
+
+.conversation-messages p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.conversation-messages time {
+  color: var(--muted);
+}
+
+.conversation-compose {
+  display: grid;
+  gap: 8px;
+}
+
+.conversation-compose label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.conversation-compose textarea {
+  width: 100%;
+  padding: 11px;
+  color: var(--ink);
+  font: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.conversation-compose .button {
+  justify-self: start;
+}
+
+.conversation-card button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
