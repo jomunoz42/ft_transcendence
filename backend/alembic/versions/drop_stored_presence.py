@@ -5,7 +5,7 @@ presence lives in memory in the WebSocket layer (docs/presence-contract.md),
 so the columns only returned a constant false and null. Part of #16.
 
 Revision ID: 9e4d2a6f1c83
-Revises: 5b7b1c7e545c
+Revises: 3c7f0a9b2d41
 Create Date: 2026-11-30 15:00:00
 
 """
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '9e4d2a6f1c83'
-down_revision: Union[str, Sequence[str], None] = '5b7b1c7e545c'
+down_revision: Union[str, Sequence[str], None] = '3c7f0a9b2d41'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
