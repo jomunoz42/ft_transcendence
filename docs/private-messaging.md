@@ -177,8 +177,8 @@ the application's usual 405 response.
 
 GDPR export remains `/api/v1/privacy/export`: it includes messages sent and
 received by the authenticated user, including retained blocked/unfriended
-history, and excludes unrelated pairs. This branch keeps format version 3;
-#87 adds version 4 with avatars, and #65 adds OAuth identities independently.
+history, and excludes unrelated pairs. Format version 4 includes the stored
+avatar and linked OAuth identities when present.
 A deletion request alone changes no history. Confirmed account deletion removes
 all messages involving that account through existing foreign-key cascades,
 revokes its sessions and leaves unrelated conversations intact. Soft-deleted
