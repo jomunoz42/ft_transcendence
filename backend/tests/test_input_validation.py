@@ -195,7 +195,7 @@ def send(friends, form: str, field: str, value: str):
         body = {"email": "carol@x.com", "password": "hunter44", "display_name": "Carol", field: value}
         return browser().post(f"{API}/auth/register", json=body)
     if form == "settings":
-        return alice.post(f"{API}/settings", json={field: value})
+        return alice.post(f"{API}/settings", json={field: value, "current_password": ALICE["password"]})
     if form == "profile":
         return alice.post(f"{API}/profiles/me", json={field: value})
     return alice.post(f"{API}/profiles/{bob_id}/comments", json={field: value})
