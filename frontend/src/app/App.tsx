@@ -20,6 +20,7 @@ import SettingsPage from '../pages/SettingsPage.tsx'
 import PrivacyPage from '../pages/PrivacyPage.tsx'
 import TermsPage from '../pages/TermsPage.tsx'
 import SearchPage from '../pages/SearchPage.tsx'
+import ConversationPage from '../pages/ConversationPage.tsx'
 import { useWebSocket } from '../websocket/useWebSocket.ts'
 import {
   currentPath,
@@ -269,6 +270,17 @@ export default function App() {
       <MemberProfilePage
         user={user}
         userId={memberId}
+      />
+    )
+  } else if (path.startsWith('/messages/')) {
+    const peerId = Number(path.split('/').at(-1))
+    page = (
+      <ConversationPage
+        key={`${user.id}-${peerId}`}
+        user={user}
+        peerId={peerId}
+        messagesRevision={presence.messagesRevision}
+        onSessionExpired={handleSessionExpired}
       />
     )
   }

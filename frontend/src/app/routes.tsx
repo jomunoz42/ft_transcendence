@@ -13,6 +13,7 @@ export type Route =
   | '/privacy'
   | '/terms'
   | `/members/${number}`
+  | `/messages/${number}`
 
 type NavigationLink = {
   to: Route
@@ -34,10 +35,18 @@ function isMemberPath(path: string) {
   return memberPathPattern.test(path)
 }
 
+function isMessagePath(path: string) {
+  return /^\/messages\/[1-9]\d*$/.test(path)
+}
+
 export function currentPath(): Route {
   const path = normalizePath(window.location.pathname)
 
   if (isMemberPath(path)) {
+    return path as Route
+  }
+
+  if (isMessagePath(path)) {
     return path as Route
   }
 
