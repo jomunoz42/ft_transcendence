@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 LogoutNotifier = Callable[[str], None]
 FriendsNotifier = Callable[..., None]
 NotificationsNotifier = Callable[[NotificationEvents], None]
+MessagesNotifier = Callable[[int, int], None]
 
 
 def get_notifications_notifier(request: Request) -> NotificationsNotifier:
@@ -61,5 +62,20 @@ def get_friends_notifier(request: Request) -> FriendsNotifier:
             from_thread.run_sync(refresh, user_ids)
         except Exception:
             logger.error("Realtime friendship notification failed; periodic refresh remains active")
+
+    return notify
+
+
+def get_messages_notifier(request: Request) -> MessagesNotifier:
+    """Invalidate both participants' views after commit, without private payloads."""
+    def notify(sender_id: int, recipient_id: int) -> None:
+        for user_id in (sender_id, recipient_id):
+            try:
+                from_thread.run(
+                    request.app.state.realtime_manager.send_to_user,
+                    user_id, {"type": "messages_changed", "data": {}},
+                )
+            except Exception:
+                logger.error("Realtime messaging delivery failed; history remains available through REST")
 
     return notify

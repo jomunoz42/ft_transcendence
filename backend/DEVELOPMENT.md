@@ -49,6 +49,13 @@ acceptance, before every outbound frame, and periodically while connected.
 Committed logout immediately disconnects sockets for that session; independent
 login sessions remain connected.
 
+## Private messaging
+
+The [messaging contract](../docs/private-messaging.md) documents the authenticated
+REST endpoints, cursor pagination, friends-only sending, blocking, GDPR behavior
+and the `messages_changed` event on the existing `/ws` connection. Run one backend
+worker; REST is authoritative and clients recover missed events by refreshing.
+
 ## Tests
 
 ```bash
