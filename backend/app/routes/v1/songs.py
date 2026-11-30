@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 from app.db import get_session
 from app.db.models import User
 from app.external.spotify.Spotify import Spotify
 from app.crud.song import read_song, read_songs
 from app.auth.current_user import current_user
+
+MAX_SEARCH_LENGTH = 200  # same as the frontend's maxLength
 
 router = APIRouter(dependencies=[Depends(current_user)])
 
@@ -14,7 +16,7 @@ def get_songs(session: Session = Depends(get_session)):
 	return songs
 
 @router.get("/search")
-def search_song(q: str = None, session: Session = Depends(get_session)):
+def search_song(q: str = Query(default=None, max_length=MAX_SEARCH_LENGTH), session: Session = Depends(get_session)):
 	if q:
 		spotify = Spotify()
 		songs = spotify.search(q=q)

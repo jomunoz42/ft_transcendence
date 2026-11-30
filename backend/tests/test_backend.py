@@ -1,5 +1,6 @@
 import pytest
 from functools import cache
+from unittest.mock import patch, MagicMock
 from pydantic import BaseModel
 from typing import Optional
 from fastapi.testclient import TestClient
@@ -169,9 +170,19 @@ def _do_request(session: TestClient, req: Req, exp: Exp):
 
 
 
+def _fake_spotify():
+	"""A Spotify mock that returns an empty list instead of calling the real API."""
+	mock = MagicMock()
+	mock.return_value.search.return_value = []
+	return mock
+
 @pytest.mark.parametrize('req,exp', tests)
 def test_backend_authorized(req, exp):
-	_do_request(session=client, req=req, exp=exp)
+	if "search?q=" in req.uri:
+		with patch("app.routes.v1.songs.Spotify", _fake_spotify()):
+			_do_request(session=client, req=req, exp=exp)
+	else:
+		_do_request(session=client, req=req, exp=exp)
 
 @pytest.mark.parametrize('req,exp', tests)
 def test_backend_unauthorized(req, exp):
