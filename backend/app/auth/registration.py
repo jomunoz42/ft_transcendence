@@ -10,6 +10,9 @@ from app.auth.passwords import hash_password
 from app.db.models import Profile, User
 from app import errors
 
+MAX_EMAIL_LENGTH = 320  # same as the frontend's maxLength
+MAX_DISPLAY_NAME_LENGTH = 100  # same as the frontend's maxLength
+
 
 def normalize_email(email: str) -> str:
     """The form every email is stored and looked up in: stripped and lowercase."""
@@ -17,10 +20,11 @@ def normalize_email(email: str) -> str:
 
 
 def _looks_like_email(email: str) -> bool:
-    """Loose format check: ASCII only, one @, something before it, a dot after it, no spaces or NUL."""
+    """Loose format check: at most 320 characters, ASCII only, one @, something before it, a dot after it, no spaces or NUL."""
     local, at, domain = email.partition("@")
     return (
-        email.isascii()
+        len(email) <= MAX_EMAIL_LENGTH
+        and email.isascii()
         and bool(at and local)
         and "@" not in domain
         and "." in domain
@@ -54,6 +58,8 @@ def register_user(session: Session, email: str, password: str, display_name: str
         raise errors.http_422_registration("display_name", "required")
     if "\x00" in display_name:
         raise errors.http_422_registration("display_name", "contains a NUL character")
+    if len(display_name) > MAX_DISPLAY_NAME_LENGTH:
+        raise errors.http_422_registration("display_name", f"must be at most {MAX_DISPLAY_NAME_LENGTH} characters")
     user = User(email=email, password_hash=hash_password(password))
     user.profile = Profile(display_name=display_name)
     session.flush()  # keep: the caller's pending errors must not be blamed on this insert

@@ -22,17 +22,21 @@ def can_interact(session: Session, owner_id: int, current_user: User) -> bool:
 		raise errors.HTTP_404_NOT_FOUND
 	return profile.is_top10_public
 
+MAX_COMMENT_LENGTH = 2000  # same as the frontend's maxLength
+
 class CommentCreate(BaseModel):
 	body: str
 
 	@field_validator("body")
 	@classmethod
 	def _body(cls, v: str) -> str:
-		"""Not blank and no NUL: the DB refuses both, which would be a 500."""
+		"""Not blank, no NUL (the DB refuses both, which would be a 500), at most 2000 characters."""
 		if not v.strip():
 			raise ValueError("required")
 		if "\x00" in v:
 			raise ValueError("contains a NUL character")
+		if len(v) > MAX_COMMENT_LENGTH:
+			raise ValueError(f"must be at most {MAX_COMMENT_LENGTH} characters")
 		return v
 
 def create_comment(user_id: int, body: str, session: Session, current_user: User, events: NotificationEvents | None = None):

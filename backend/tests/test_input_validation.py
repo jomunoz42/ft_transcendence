@@ -169,3 +169,52 @@ def test_hostile_text_is_stored_and_returned_as_plain_data(friends, text):
     assert registered.status_code == 201
     assert registered.json()["display_name"] == text
     assert bob.get(f"{API}/auth/me").status_code == 200  # users table still there
+
+
+def long_email(length: int) -> str:
+    """A valid email address exactly `length` characters long."""
+    domain = "@x.com"
+    return "a" * (length - len(domain)) + domain
+
+
+# The same maximums the frontend sets with maxLength; the backend must refuse one more character.
+LENGTH_LIMITS = [
+    ("register display_name", "register", "display_name", 100),
+    ("register email", "register", "email", 320),
+    ("settings email", "settings", "email", 320),
+    ("profile display_name", "profile", "display_name", 100),
+    ("profile bio", "profile", "bio", 5000),
+    ("comment body", "comment", "body", 2000),
+]
+
+
+def send(friends, form: str, field: str, value: str):
+    """Submit `value` in `field` of `form`, the way the page does, and return the response."""
+    alice, _, bob_id = friends
+    if form == "register":
+        body = {"email": "carol@x.com", "password": "hunter44", "display_name": "Carol", field: value}
+        return browser().post(f"{API}/auth/register", json=body)
+    if form == "settings":
+        return alice.post(f"{API}/settings", json={field: value})
+    if form == "profile":
+        return alice.post(f"{API}/profiles/me", json={field: value})
+    return alice.post(f"{API}/profiles/{bob_id}/comments", json={field: value})
+
+
+def value_of_length(field: str, length: int) -> str:
+    """A valid value for `field` that is `length` characters long."""
+    return long_email(length) if field == "email" else "a" * length
+
+
+@pytest.mark.parametrize(("form", "field", "limit"), [c[1:] for c in LENGTH_LIMITS], ids=[c[0] for c in LENGTH_LIMITS])
+def test_the_backend_accepts_the_frontend_maximum_length(friends, form, field, limit):
+    response = send(friends, form, field, value_of_length(field, limit))
+
+    assert 200 <= response.status_code < 300
+
+
+@pytest.mark.parametrize(("form", "field", "limit"), [c[1:] for c in LENGTH_LIMITS], ids=[c[0] for c in LENGTH_LIMITS])
+def test_the_backend_refuses_one_character_over_the_frontend_maximum(friends, form, field, limit):
+    response = send(friends, form, field, value_of_length(field, limit + 1))
+
+    assert response.status_code == 422
