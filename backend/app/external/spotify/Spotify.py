@@ -62,5 +62,6 @@ class Spotify():
 			'limit': 10,
 		}
 		res  = self.session.get(BASE_URL + '/v1/search', params=params)
+		res.raise_for_status()
 		tracks = res.json().get("tracks")
 		return [song_model_mapping(SpotifyTrack.model_validate(i)) for i in tracks.get("items")]
