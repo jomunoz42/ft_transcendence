@@ -16,10 +16,12 @@ import {
   type SpotifySong,
 } from '../lib/top10Api.ts'
 import type { PresenceStatus } from '../websocket/useWebSocket.ts'
+import type { ApiFriend } from '../lib/friends.ts'
 
 type HomePageProps = {
   user: User
   presenceStatus: PresenceStatus
+  notificationRevision?: number
 }
 
 function firstAvailableRank(entries: Top10Entry[] = []) {
@@ -41,6 +43,7 @@ function loadProfile() {
 export default function HomePage({
   user,
   presenceStatus,
+  notificationRevision = 0,
 }: HomePageProps) {
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -48,6 +51,28 @@ export default function HomePage({
   const [pickerOpen, setPickerOpen] = useState(false)
   const [addingSong, setAddingSong] = useState(false)
   const [top10Message, setTop10Message] = useState('')
+  const [friendCount, setFriendCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    let active = true
+    async function refreshCount() {
+      try {
+        const friends = await api<ApiFriend[]>('/api/v1/friends')
+        if (active) setFriendCount(friends.length)
+      } catch {
+        if (active) setFriendCount(null)
+      }
+    }
+    function onFocus() {
+      if (document.visibilityState !== 'hidden') void refreshCount()
+    }
+    void refreshCount()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [user.id, notificationRevision])
 
   useEffect(() => {
     let cancelled = false
@@ -221,6 +246,7 @@ export default function HomePage({
           user={user}
           profile={profile}
           presenceStatus={presenceStatus}
+          friendCount={friendCount}
         />
       </aside>
     </div>

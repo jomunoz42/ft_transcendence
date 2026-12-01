@@ -1,0 +1,118 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+import FriendsPage from '../src/pages/FriendsPage.tsx'
+import { json } from './notificationsServer.ts'
+
+const alice = { id: 1, display_name: 'Alice' }
+const bob = { id: 2, display_name: 'Bob' }
+const carol = { id: 3, display_name: 'Carol' }
+
+function relationshipServer() {
+  const state = {
+    friends: [] as typeof bob[],
+    incoming: [] as typeof bob[],
+    outgoing: [carol],
+    blocked: [bob],
+    failure: '',
+  }
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), 'https://testserver').pathname
+    if (path === '/api/v1/friends') return json(state.friends)
+    if (path === '/api/v1/friends/requests') return json({ incoming: state.incoming, outgoing: state.outgoing })
+    if (path === '/api/v1/friends/blocks') return json(state.blocked)
+    if (path === '/api/v1/profiles') return json([
+      { user_id: 1, display_name: 'Alice' },
+      { user_id: 2, display_name: 'Bob' },
+      { user_id: 3, display_name: 'Carol' },
+    ])
+    if (state.failure === path) return json({ detail: 'Action failed' }, 409)
+    if (path === '/api/v1/friends/unblock/2' && init?.method === 'POST') {
+      state.blocked = []
+      return json({ status: 'unblocked' })
+    }
+    if (path === '/api/v1/friends/block/2' && init?.method === 'POST') {
+      state.blocked = [bob]
+      return json({ status: 'blocked' })
+    }
+    if (path === '/api/v1/friends/cancel/3' && init?.method === 'POST') {
+      state.outgoing = []
+      return json({ status: 'cancelled' })
+    }
+    if (path === '/api/v1/friends/request/3' && init?.method === 'POST') {
+      state.outgoing = [carol]
+      return json({ status: 'pending' })
+    }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  vi.stubGlobal('fetch', fetch)
+  return { state, fetch }
+}
+
+function page(revision = 0) {
+  return <FriendsPage user={alice} presence={{ status: 'ready', onlineIds: new Set() }}
+    notificationRevision={revision} onWarning={vi.fn()} />
+}
+
+beforeEach(() => window.localStorage.clear())
+
+it('uses server blocks regardless of local storage and supports unblock and block', async () => {
+  window.localStorage.setItem('myplaylist-blocked-users-1', '[3]')
+  const { state } = relationshipServer()
+  const user = userEvent.setup()
+  render(page())
+  const blocked = await screen.findByRole('heading', { name: 'Blocked users (1)' })
+  const blockedSection = blocked.closest('section')!
+  expect(within(blockedSection).getByText('Bob')).toBeTruthy()
+  await user.click(within(blockedSection).getByRole('button', { name: 'Unblock' }))
+  await screen.findByRole('heading', { name: 'Blocked users (0)' })
+  expect(state.blocked).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'Add a friend' }))
+  await user.type(screen.getByRole('searchbox', { name: 'Search people to add by name' }), 'Bob')
+  const bobRow = screen.getByText('Bob').closest('.friend-row')!
+  await user.click(within(bobRow as HTMLElement).getByRole('button', { name: 'Block' }))
+  await screen.findByRole('heading', { name: 'Blocked users (1)' })
+  expect(window.localStorage.getItem('myplaylist-blocked-users-1')).toBe('[3]')
+})
+
+it('shows outgoing requests and cancels them after server success', async () => {
+  const { state } = relationshipServer()
+  const user = userEvent.setup()
+  render(page())
+  const outgoing = await screen.findByRole('heading', { name: 'Outgoing requests (1)' })
+  await user.click(within(outgoing.closest('section')!).getByRole('button', { name: 'Cancel request' }))
+  await screen.findByRole('heading', { name: 'Outgoing requests (0)' })
+  expect(state.outgoing).toEqual([])
+})
+
+it('refreshes relationship state on notification revisions and focus', async () => {
+  const { state } = relationshipServer()
+  const view = render(page())
+  await screen.findByRole('heading', { name: 'Blocked users (1)' })
+  state.blocked = []
+  state.outgoing = []
+  view.rerender(page(1))
+  await screen.findByRole('heading', { name: 'Blocked users (0)' })
+  await screen.findByRole('heading', { name: 'Outgoing requests (0)' })
+  state.blocked = [bob]
+  fireEvent.focus(window)
+  await screen.findByRole('heading', { name: 'Blocked users (1)' })
+})
+
+it('keeps relationship labels after failed mutations', async () => {
+  const { state } = relationshipServer()
+  state.failure = '/api/v1/friends/unblock/2'
+  const user = userEvent.setup()
+  render(page())
+  const blocked = await screen.findByRole('heading', { name: 'Blocked users (1)' })
+  await user.click(within(blocked.closest('section')!).getByRole('button', { name: 'Unblock' }))
+  await screen.findByRole('alert', { name: '' })
+  expect(screen.getByRole('heading', { name: 'Blocked users (1)' })).toBeTruthy()
+  expect(screen.getByText('Blocked')).toBeTruthy()
+  state.failure = '/api/v1/friends/cancel/3'
+  const outgoing = screen.getByRole('heading', { name: 'Outgoing requests (1)' })
+  await user.click(within(outgoing.closest('section')!).getByRole('button', { name: 'Cancel request' }))
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Outgoing requests (1)' })).toBeTruthy())
+  expect(screen.getByText('Request sent')).toBeTruthy()
+})
