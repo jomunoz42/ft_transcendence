@@ -22,7 +22,11 @@ function timestamp(value: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
-export default function NotificationBell({ revision, connectionStatus, onSessionExpired }: NotificationBellProps) {
+export default function NotificationBell({
+  revision,
+  connectionStatus,
+  onSessionExpired,
+}: NotificationBellProps) {
   const notifications = useNotifications(revision, onSessionExpired)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)

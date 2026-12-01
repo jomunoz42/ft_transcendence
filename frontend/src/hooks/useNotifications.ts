@@ -98,10 +98,16 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     try {
       const updated = await markNotificationRead(id, request.signal)
       if (request.signal.aborted) return
-      setState((previous) => ({
-        ...previous,
-        items: previous.items.map((item) => item.id === id ? { ...item, read_at: updated.read_at } : item),
-      }))
+      setState((previous) => {
+        let unreadCount = previous.unreadCount
+        if (unreadCount !== null) unreadCount = Math.max(0, unreadCount - 1)
+
+        return {
+          ...previous,
+          unreadCount,
+          items: previous.items.map((item) => item.id === id ? { ...item, read_at: updated.read_at } : item),
+        }
+      })
     } catch (error) {
       if (request.signal.aborted) return
       if (error instanceof ApiError && error.status === 401) {

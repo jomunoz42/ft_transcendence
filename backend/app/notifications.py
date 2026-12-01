@@ -20,6 +20,7 @@ MESSAGES = {
     "reaction.created": "Someone reacted to your Top 10.",
     "reaction.updated": "A reaction on your Top 10 was updated.",
     "reaction.deleted": "A reaction on your Top 10 was deleted.",
+    "message.created": "You received a new message.",
 }
 
 

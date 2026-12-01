@@ -46,7 +46,7 @@ it('opens an empty friend conversation, sends, refreshes on a revision, and rest
   expect(await screen.findByText('No messages yet.')).toBeTruthy()
   const user = userEvent.setup()
   await user.type(screen.getByRole('textbox', { name: 'Message' }), '  Hello Bob  ')
-  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await user.keyboard('{Enter}')
   expect(await screen.findByText('Hello Bob')).toBeTruthy()
   expect(screen.getByRole('textbox', { name: 'Message' })).toHaveProperty('value', '')
 
@@ -109,4 +109,40 @@ it('hides blocked history and retries after a failed read', async () => {
   blocked = false
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('Restored')).toBeTruthy()
+})
+
+
+it('renders a participant header and distinct incoming and outgoing bubbles', async () => {
+  const conversation = {
+    ...page([
+      message(1, 2, 'From Bob'),
+      message(2, 1, 'From Alice'),
+    ]),
+    participant: {
+      ...peer,
+      avatar_url: '/api/v1/avatars/2?v=chat',
+    },
+  }
+
+  vi.stubGlobal('fetch', vi.fn(async () => json(conversation)))
+  render(
+    <ConversationPage
+      user={alice}
+      peerId={2}
+      messagesRevision={0}
+      onSessionExpired={expired}
+    />,
+  )
+
+  expect(await screen.findByRole('heading', { name: 'Bob' })).toBeTruthy()
+
+  const avatar = document.querySelector('.conversation-avatar img')
+  expect(avatar?.getAttribute('src')).toBe('/api/v1/avatars/2?v=chat')
+
+  const incoming = screen.getByText('From Bob').closest('li')
+  const outgoing = screen.getByText('From Alice').closest('li')
+
+  expect(incoming?.classList.contains('conversation-own')).toBe(false)
+  expect(outgoing?.classList.contains('conversation-own')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeTruthy()
 })

@@ -13,9 +13,15 @@ from sqlalchemy.orm import Session
 
 from app import messaging
 from app.auth.current_user import current_user
+from app.crud.notification import NotificationEvents, create_notification
 from app.db import get_session
 from app.db.models import User
-from app.realtime.notifications import MessagesNotifier, get_messages_notifier
+from app.realtime.notifications import (
+    MessagesNotifier,
+    NotificationsNotifier,
+    get_messages_notifier,
+    get_notifications_notifier,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +122,26 @@ def create_message(
     body: SendMessageBody,
     user_id: int = Path(ge=1, le=messaging.MAX_ID),
     me: User = Depends(current_user), session: Session = Depends(get_session),
-    notify: MessagesNotifier = Depends(get_messages_notifier),
+    notify_messages: MessagesNotifier = Depends(get_messages_notifier),
+    notify_notifications: NotificationsNotifier = Depends(get_notifications_notifier),
 ):
     message = messaging.send_message(session, me.id, user_id, body.body)
     # Materialize before commit: no lazy database reads after a successful write.
     result = MessageResponse.model_validate(message)
+    display_name = "User"
+    if me.profile is not None:
+        display_name = me.profile.display_name
+    events: NotificationEvents = []
+    create_notification(
+        session,
+        result.recipient_id,
+        actor_id=result.sender_id,
+        event_type="message.created",
+        event_key=f"messages:{result.id}:created",
+        message=f"New message from {display_name}.",
+        events=events,
+    )
     session.commit()
-    notify(result.sender_id, result.recipient_id)
+    notify_messages(result.sender_id, result.recipient_id)
+    notify_notifications(events)
     return result
