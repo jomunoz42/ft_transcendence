@@ -201,6 +201,34 @@ function AuthSwitch({
   )
 }
 
+function OAuthLogin({
+  visible,
+}: {
+  visible: boolean
+}) {
+  if (!visible) {
+    return null
+  }
+
+  return (
+    <>
+      <div
+        className="auth-divider"
+        aria-hidden="true"
+      >
+        <span>or</span>
+      </div>
+
+      <a
+        className="button button-outline auth-42-login"
+        href="/api/v1/auth/42"
+      >
+        Login with 42
+      </a>
+    </>
+  )
+}
+
 export default function AuthForm({
   register,
   errors,
@@ -257,6 +285,8 @@ export default function AuthForm({
             <span>→</span>
           </button>
         </form>
+
+        <OAuthLogin visible={!register} />
 
         <AuthSwitch register={register} />
       </div>

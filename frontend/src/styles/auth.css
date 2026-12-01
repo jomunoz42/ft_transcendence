@@ -69,6 +69,31 @@
   opacity: 0.7;
 }
 
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  margin: 20px 0;
+
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  flex: 1;
+
+  border-top: 1px solid var(--line);
+
+  content: '';
+}
+
+.auth-42-login {
+  width: 100%;
+  padding: 13px;
+}
+
 .auth-switch {
   margin-top: 21px;
 
