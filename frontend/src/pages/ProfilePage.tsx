@@ -6,6 +6,7 @@ import {
 
 import MemberTop10 from '../components/ProfileTop10.tsx'
 import ProfileComments from '../components/ProfileComments.tsx'
+import ProfileReactions from '../components/ProfileReactions.tsx'
 import {
   api,
   getErrorMessage,
@@ -109,7 +110,7 @@ export default function MemberProfilePage({
   }
 
   const initials = initialsFor(profile.display_name)
-  const isFriend = Array.isArray(profile.comments)
+  const canViewTop10 = Array.isArray(profile.comments)
 
   return (
     <>
@@ -134,13 +135,21 @@ export default function MemberProfilePage({
           entries={profile.top10_entries}
         />
 
-        <ProfileComments
-          user={user}
-          userId={userId}
-          comments={profile.comments}
-          isFriend={isFriend}
-          onReload={loadProfile}
-        />
+        <div className="profile-social">
+          <ProfileComments
+            user={user}
+            userId={userId}
+            comments={profile.comments}
+            canViewTop10={canViewTop10}
+            onReload={loadProfile}
+          />
+          <ProfileReactions
+            user={user}
+            userId={userId}
+            reactions={profile.reactions}
+            onReload={loadProfile}
+          />
+        </div>
       </div>
     </>
   )
