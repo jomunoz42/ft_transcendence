@@ -16,6 +16,7 @@ export function notificationsServer(initial: UserNotification[] = []) {
   const server = { items: initial, listStatus: 200, readStatus: 200 }
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://testserver')
+    if (url.pathname === '/api/v1/auth/session') return json({ authenticated: true })
     if (url.pathname === '/api/v1/auth/me') return json({ id: 1, display_name: 'Alice' })
     if (url.pathname === '/api/v1/notifications/unread-count') {
       return json({ unread_count: server.items.filter((item) => item.read_at === null).length })

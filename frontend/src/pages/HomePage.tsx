@@ -36,8 +36,8 @@ function firstAvailableRank(entries: Top10Entry[] = []) {
   return null
 }
 
-function loadProfile() {
-  return api<ProfileData>('/api/v1/profiles/me')
+function loadProfile(signal?: AbortSignal) {
+  return api<ProfileData>('/api/v1/profiles/me', { signal })
 }
 
 export default function HomePage({
@@ -55,9 +55,10 @@ export default function HomePage({
 
   useEffect(() => {
     let active = true
+    const requests = new AbortController()
     async function refreshCount() {
       try {
-        const friends = await api<ApiFriend[]>('/api/v1/friends')
+        const friends = await api<ApiFriend[]>('/api/v1/friends', { signal: requests.signal })
         if (active) setFriendCount(friends.length)
       } catch {
         if (active) setFriendCount(null)
@@ -70,14 +71,16 @@ export default function HomePage({
     window.addEventListener('focus', onFocus)
     return () => {
       active = false
+      requests.abort()
       window.removeEventListener('focus', onFocus)
     }
   }, [user.id, notificationRevision])
 
   useEffect(() => {
     let cancelled = false
+    const request = new AbortController()
 
-    void loadProfile()
+    void loadProfile(request.signal)
       .then((loadedProfile) => {
         if (!cancelled) {
           setProfile(loadedProfile)
@@ -96,6 +99,7 @@ export default function HomePage({
 
     return () => {
       cancelled = true
+      request.abort()
     }
   }, [user])
 

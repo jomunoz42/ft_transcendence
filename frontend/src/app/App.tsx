@@ -1,17 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import Shell from '../components/Shell.tsx'
 import LegalFooter from '../components/LegalFooter.tsx'
-import {
-  ApiError,
-  api,
-  type User,
-} from '../lib/api.ts'
+import { ApiError, api, type User } from '../lib/api.ts'
 import AuthPage from '../pages/AuthPage.tsx'
 import FriendsPage from '../pages/FriendsPage.tsx'
 import HomePage from '../pages/HomePage.tsx'
@@ -22,12 +13,10 @@ import TermsPage from '../pages/TermsPage.tsx'
 import SearchPage from '../pages/SearchPage.tsx'
 import ConversationPage from '../pages/ConversationPage.tsx'
 import { useWebSocket } from '../websocket/useWebSocket.ts'
-import {
-  currentPath,
-  type Route,
-} from './routes.tsx'
+import { currentPath, type Route } from './routes.tsx'
 
 type Theme = 'light' | 'dark'
+type SessionStatus = { authenticated: boolean }
 
 function getInitialTheme(): Theme {
   const savedTheme = window.localStorage.getItem('myplaylist-theme')
@@ -43,11 +32,12 @@ export default function App() {
   const [path, setPath] = useState<Route>(currentPath)
   const [user, setUser] = useState<User | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
+  const [loggingOut, setLoggingOut] = useState(false)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [headerNotice, setHeaderNotice] = useState('')
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const presence = useWebSocket(user !== null, user?.id)
+  const presence = useWebSocket(user !== null && !loggingOut, user?.id)
 
   const handleSessionExpired = useCallback(() => {
     setUser(null)
@@ -116,13 +106,17 @@ export default function App() {
   }, [])
 
   async function handleLogout() {
-    await api<void>('/api/v1/auth/logout', {
-      method: 'POST',
-    })
-
-    setUser(null)
-    window.history.replaceState({}, '', '/login')
-    setPath('/login')
+    setLoggingOut(true)
+    try {
+      await api<void>('/api/v1/auth/logout', {
+        method: 'POST',
+      })
+      setUser(null)
+      window.history.replaceState({}, '', '/login')
+      setPath('/login')
+    } finally {
+      setLoggingOut(false)
+    }
   }
 
   useEffect(() => {
@@ -165,9 +159,20 @@ export default function App() {
   useEffect(() => {
     let cancelled = false
 
-    api<User>('/api/v1/auth/me', { cache: 'no-store' })
-      .then((currentUser) => {
+    api<SessionStatus>('/api/v1/auth/session', { cache: 'no-store' })
+      .then(({ authenticated }) => {
         if (cancelled) {
+          return
+        }
+
+        if (!authenticated) {
+          return
+        }
+
+        return api<User>('/api/v1/auth/me', { cache: 'no-store' })
+      })
+      .then((currentUser) => {
+        if (cancelled || currentUser === undefined) {
           return
         }
 
@@ -287,6 +292,10 @@ export default function App() {
     )
   }
 
+  if (loggingOut) {
+    page = <p role="status">Signing out…</p>
+  }
+
   return (
     <Shell
       path={path}
@@ -298,6 +307,7 @@ export default function App() {
       notificationRevision={presence.notificationRevision}
       connectionStatus={presence.status}
       onSessionExpired={handleSessionExpired}
+      loggingOut={loggingOut}
     >
       {page}
     </Shell>

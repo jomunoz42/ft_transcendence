@@ -159,6 +159,7 @@ export default function Sidebar({
   const [logoutError, setLogoutError] = useState('')
 
   const profileMenuRef = useRef<HTMLDivElement>(null)
+  const profileButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!profileMenuOpen) {
@@ -169,6 +170,7 @@ export default function Sidebar({
       if (event instanceof KeyboardEvent) {
         if (event.key === 'Escape') {
           setProfileMenuOpen(false)
+          profileButtonRef.current?.focus()
         }
 
         return
@@ -264,6 +266,7 @@ export default function Sidebar({
         ref={profileMenuRef}
       >
         <button
+          ref={profileButtonRef}
           className="mini-profile"
           type="button"
           aria-label={`Open account menu for ${displayName}`}

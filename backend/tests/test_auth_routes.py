@@ -3,6 +3,7 @@
 REGISTER = "/api/v1/auth/register"
 LOGIN = "/api/v1/auth/login"
 ME = "/api/v1/auth/me"
+SESSION = "/api/v1/auth/session"
 LOGOUT = "/api/v1/auth/logout"
 COOKIE = "myplaylist_session"
 ALICE = {"email": "alice@x.com", "password": "hunter22", "display_name": "Alice"}
@@ -67,6 +68,28 @@ def test_me_without_a_session_cookie_is_refused(client):
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Not logged in"}
+
+
+def test_public_session_status_reports_anonymous_then_authenticated_then_logged_out(client):
+    anonymous = client.get(SESSION)
+    assert anonymous.status_code == 200
+    assert anonymous.json() == {"authenticated": False}
+    assert anonymous.headers["cache-control"] == "no-store"
+
+    user_id = client.post(REGISTER, json=ALICE).json()["id"]
+    client.post(LOGIN, json={"email": ALICE["email"], "password": ALICE["password"]})
+
+    response = client.get(SESSION)
+    assert response.status_code == 200
+    assert response.json() == {"authenticated": True}
+    assert client.get(ME).json()["id"] == user_id
+
+    old_token = client.cookies[COOKIE]
+    client.post(LOGOUT)
+    assert client.get(SESSION).json() == {"authenticated": False}
+    client.cookies.set(COOKIE, old_token)
+    assert client.get(SESSION).json() == {"authenticated": False}
+    assert client.get(ME).status_code == 401
 
 
 def test_after_logout_a_copy_of_the_old_cookie_is_refused(client):

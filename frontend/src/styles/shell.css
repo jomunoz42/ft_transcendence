@@ -1,9 +1,4 @@
-.app-shell {
-  min-height: 100vh;
-}
-
 .main-column {
-  min-height: 100vh;
   max-width: 1600px;
   margin-left: 240px;
   padding: 0 48px;
@@ -20,7 +15,7 @@
     transition: margin-left 0.22s ease;
   }
 
-  .app-shell:has(.sidebar:hover) .main-column {
+  .app-shell:has(.sidebar:hover, .sidebar:focus-within) .main-column {
     margin-left: 240px;
   }
 }

@@ -26,6 +26,7 @@ function json(body: unknown, status = 200) {
 function mockServer(respond: (params: URLSearchParams) => Response | Promise<Response> = () => json(result())) {
   const fetch = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
+    if (url.pathname === '/api/v1/auth/session') return Promise.resolve(json({ authenticated: true }))
     if (url.pathname === '/api/v1/auth/me') return Promise.resolve(json({ id: 1, display_name: 'Listener' }))
     if (url.pathname === '/api/v1/profiles/me') return Promise.resolve(json({ display_name: 'Listener', top10_entries: [] }))
     if (url.pathname !== '/api/v1/search/songs') throw new Error(`Unexpected URL: ${url}`)

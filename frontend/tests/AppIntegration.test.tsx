@@ -31,9 +31,12 @@ it.each([
   ['/terms', 'Terms of Service', true],
 ] as const)('keeps %s (%s) public with authenticated=%s', async (path, heading, authenticated) => {
   window.history.replaceState({}, '', path)
-  vi.stubGlobal('fetch', vi.fn(async () => authenticated
-    ? json({ id: 1, display_name: 'Alice' })
-    : json({ detail: 'Not logged in' }, 401)))
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'https://testserver').pathname
+    if (path === '/api/v1/auth/session') return json({ authenticated })
+    if (path === '/api/v1/auth/me' && authenticated) return json({ id: 1, display_name: 'Alice' })
+    throw new Error(`Unexpected request: ${path}`)
+  }))
   render(<App />)
   expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeTruthy()
   expect(window.location.pathname).toBe(path)
@@ -42,10 +45,13 @@ it.each([
 
 it.each(['/login', '/register'])('retains the legal footer on %s', async (path) => {
   window.history.replaceState({}, '', path)
-  vi.stubGlobal('fetch', vi.fn(async () => json({ detail: 'Not logged in' }, 401)))
+  const fetch = vi.fn(async () => json({ authenticated: false }))
+  vi.stubGlobal('fetch', fetch)
   render(<App />)
   await screen.findByRole('contentinfo', { name: 'Legal information' })
   expectLegalFooter()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledWith('/api/v1/auth/session', expect.objectContaining({ cache: 'no-store' }))
 })
 
 it('keeps notifications usable alongside footer navigation and handles session expiry', async () => {

@@ -8,7 +8,7 @@ from app.auth.constants import SESSION_COOKIE_NAME
 from app.auth.current_user import current_user
 from app.auth.login import authenticate
 from app.auth.registration import register_user
-from app.auth.sessions import end_session, set_session_cookie, start_session
+from app.auth.sessions import end_session, set_session_cookie, start_session, user_for_token
 from app.db import get_session, _public
 from app.db.models import User
 from app.realtime.notifications import LogoutNotifier, get_logout_notifier
@@ -52,6 +52,18 @@ def login(body: LoginBody, response: Response, session: Session = Depends(get_se
 def me(user: User = Depends(current_user)) -> dict:
     """The logged-in user; 401 without a valid session cookie."""
     return _public(user)
+
+
+@router.get("/session")
+def session_status(
+    response: Response,
+    session: Session = Depends(get_session),
+    token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+) -> dict:
+    """Public bootstrap check; disclose no user data or token details."""
+    response.headers["Cache-Control"] = "no-store"
+    user = user_for_token(session, token)
+    return {"authenticated": user is not None}
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
