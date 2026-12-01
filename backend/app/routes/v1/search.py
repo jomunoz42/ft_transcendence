@@ -40,6 +40,7 @@ class SongResult(BaseModel):
     artist: str
     album: str | None
     provider: str
+    provider_id: str
     cover_url: str | None
     duration_ms: int | None
     created_at: datetime

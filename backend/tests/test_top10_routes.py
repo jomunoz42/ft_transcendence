@@ -1,9 +1,10 @@
 """Top 10 route tests — CRUD, rank swap, visibility, and ownership."""
 
-from app.db.models import Profile
+from app.db.models import Profile, Song
 
 REGISTER = "/api/v1/auth/register"
 LOGIN = "/api/v1/auth/login"
+SEARCH = "/api/v1/search/songs"
 
 ALICE = {"email": "alice@test.com", "password": "hunter22", "display_name": "Alice"}
 BOB = {"email": "bob@test.com", "password": "hunter22", "display_name": "Bob"}
@@ -234,3 +235,78 @@ def test_owner_always_sees_own_top10(client, session):
     res = client.get(_top10_url(alice_id))
     assert res.status_code == 200
     assert len(res.json()) == 1
+
+
+# ── song_id path and response contract (#102) ───────────────────────
+
+
+def test_add_existing_catalog_song_by_song_id_preserves_identity(client, session):
+    uid = _register_and_login(client, ALICE)
+    song = Song(provider="spotify", provider_id="sp-catalog", title="Catalog", artist="Art")
+    session.add(song)
+    session.flush()
+    song_id = song.id
+
+    res = client.post(_top10_url(uid), json={"song_id": song_id, "rank": 1})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["song_id"] == song_id
+    assert body["song"]["id"] == song_id
+    assert body["song"]["provider_id"] == "sp-catalog"
+
+
+def test_get_top10_returns_authoritative_ids(client, session):
+    uid = _register_and_login(client, ALICE)
+    song = Song(provider="spotify", provider_id="sp-auth", title="Auth", artist="Art")
+    session.add(song)
+    session.flush()
+    song_id = song.id
+    client.post(_top10_url(uid), json={"song_id": song_id, "rank": 3})
+
+    res = client.get(_top10_url(uid))
+    assert res.status_code == 200
+    entry = res.json()[0]
+    assert "id" in entry
+    assert entry["song_id"] == song_id
+    assert entry["rank"] == 3
+
+
+def test_remove_entry_persists_after_refresh(client, session):
+    uid = _register_and_login(client, ALICE)
+    song = Song(provider="spotify", provider_id="sp-rm", title="Remove", artist="Art")
+    session.add(song)
+    session.flush()
+    entry_id = client.post(_top10_url(uid), json={"song_id": song.id, "rank": 1}).json()["id"]
+
+    res = client.delete(f"{_top10_url(uid)}/{entry_id}")
+    assert res.status_code == 200
+
+    res = client.get(_top10_url(uid))
+    assert res.status_code == 200
+    assert len(res.json()) == 0
+
+
+def test_search_song_does_not_appear_on_multiple_pages(client, session):
+    _register_and_login(client, ALICE)
+    for i in range(5):
+        session.add(Song(provider="spotify", provider_id=f"sp-page-{i}", title=f"Page {i}", artist="Art"))
+    session.flush()
+
+    page1 = client.get(SEARCH, params={"page": 1, "page_size": 3, "sort": "title", "order": "asc"})
+    page2 = client.get(SEARCH, params={"page": 2, "page_size": 3, "sort": "title", "order": "asc"})
+    ids1 = {s["id"] for s in page1.json()["items"]}
+    ids2 = {s["id"] for s in page2.json()["items"]}
+    assert ids1.isdisjoint(ids2), "same song appeared on multiple pages"
+
+
+def test_search_totals_match_paginated_results(client, session):
+    _register_and_login(client, ALICE)
+    for i in range(5):
+        session.add(Song(provider="spotify", provider_id=f"sp-tot-{i}", title=f"Total {i}", artist="Art"))
+    session.flush()
+
+    res = client.get(SEARCH, params={"q": "Total", "page_size": 2})
+    body = res.json()
+    assert body["total"] == 5
+    assert body["total_pages"] == 3
+    assert len(body["items"]) == 2
