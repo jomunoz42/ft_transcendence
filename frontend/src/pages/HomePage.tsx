@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 
 import ProfileCard from '../components/ProfileCard.tsx'
+import ProfileComments from '../components/ProfileComments.tsx'
+import ProfileReactions from '../components/ProfileReactions.tsx'
 import SectionHeading from '../components/SectionHeading.tsx'
 import SongRows from '../components/SongRows.tsx'
 import Top10SongPicker from '../components/Top10SongPicker.tsx'
@@ -81,6 +83,7 @@ export default function HomePage({
       .then((loadedProfile) => {
         if (!cancelled) {
           setProfile(loadedProfile)
+          setError('')
         }
       })
       .catch((reason: unknown) => {
@@ -97,7 +100,11 @@ export default function HomePage({
     return () => {
       cancelled = true
     }
-  }, [user])
+  }, [user, notificationRevision])
+
+  async function refreshProfile() {
+    setProfile(await loadProfile())
+  }
 
   function openPicker() {
     setTop10Message('')
@@ -248,6 +255,23 @@ export default function HomePage({
           presenceStatus={presenceStatus}
           friendCount={friendCount}
         />
+        {profile && !error && (
+          <>
+            <ProfileComments
+              user={user}
+              userId={user.id}
+              comments={profile.comments}
+              canViewTop10={Array.isArray(profile.comments)}
+              onReload={refreshProfile}
+            />
+            <ProfileReactions
+              user={user}
+              userId={user.id}
+              reactions={profile.reactions}
+              onReload={refreshProfile}
+            />
+          </>
+        )}
       </aside>
     </div>
   )
