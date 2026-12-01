@@ -2,7 +2,7 @@
 
 How to call the friends API from the frontend. The rules behind it are in
 [`database.md`](database.md#friend-requests), and the reasons are in
-[`whys.md`](whys.md#why-do-friend-requests-work-this-way).
+[`whys.md`](whys/database.md#why-do-friend-requests-work-this-way).
 
 ## HTTP routes — `/api/v1/friends`
 

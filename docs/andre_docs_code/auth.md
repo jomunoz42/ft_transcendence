@@ -1,7 +1,7 @@
 # André's code docs — Auth
 
 Code lives in `backend/app/auth/`. For why it is built this way, see
-[`whys.md`](whys.md#auth). New functions are added here as auth features land.
+[`whys/auth.md`](whys/auth.md). New functions are added here as auth features land.
 
 ## Passwords — `app.auth.passwords`
 
