@@ -54,55 +54,6 @@ export function convertFriends(
   })
 }
 
-export function getStoredBlockedIds(userId: number) {
-  try {
-    const storageKey = `myplaylist-blocked-users-${userId}`
-    const storedValue = window.localStorage.getItem(storageKey)
-
-    if (!storedValue) {
-      return new Set<number>()
-    }
-
-    const parsedValue: unknown = JSON.parse(storedValue)
-
-    if (!Array.isArray(parsedValue)) {
-      return new Set<number>()
-    }
-
-    const blockedIds = new Set<number>()
-
-    for (const value of parsedValue) {
-      if (typeof value !== 'number') {
-        continue
-      }
-
-      if (!Number.isSafeInteger(value)) {
-        continue
-      }
-
-      if (value <= 0) {
-        continue
-      }
-
-      blockedIds.add(value)
-    }
-
-    return blockedIds
-  } catch {
-    return new Set<number>()
-  }
-}
-
-export function storeBlockedIds(
-  userId: number,
-  blockedIds: Set<number>,
-) {
-  const storageKey = `myplaylist-blocked-users-${userId}`
-  const storedValue = JSON.stringify(Array.from(blockedIds))
-
-  window.localStorage.setItem(storageKey, storedValue)
-}
-
 export function getRelationshipLabel(
   relationship: RelationshipState,
 ) {

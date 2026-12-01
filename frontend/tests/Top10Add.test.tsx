@@ -65,6 +65,10 @@ function mockTop10Server(
       return json(initialProfile)
     }
 
+    if (url.pathname === '/api/v1/friends') {
+      return json([{ id: 8, display_name: 'Friend' }])
+    }
+
     if (url.pathname === '/api/v1/songs/search') {
       return json([spotifySong])
     }
@@ -103,6 +107,8 @@ describe('adding a song to the Top 10', () => {
     const user = userEvent.setup()
 
     renderHome()
+
+    await waitFor(() => expect(screen.getByText('friends').previousElementSibling?.textContent).toBe('1'))
 
     await user.click(await screen.findByRole('button', { name: /Add a song to your list/ }))
     await user.type(screen.getByLabelText('Song or artist'), '  A/B & more  ')
@@ -156,7 +162,7 @@ describe('adding a song to the Top 10', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }))
 
     expect(screen.getByRole('alert').textContent).toContain('Enter a song or artist')
-    expect(server.fetch).toHaveBeenCalledTimes(1)
+    expect(server.fetch.mock.calls.filter(([input]) => String(input).includes('/api/v1/songs/search'))).toHaveLength(0)
   })
 
   it('keeps the picker open and shows an add conflict', async () => {

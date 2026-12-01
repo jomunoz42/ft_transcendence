@@ -240,6 +240,7 @@ export default function App() {
     <HomePage
       user={user}
       presenceStatus={presence.status}
+      notificationRevision={presence.notificationRevision}
     />
   )
 
@@ -248,6 +249,7 @@ export default function App() {
       <FriendsPage
         user={user}
         presence={presence}
+        notificationRevision={presence.notificationRevision}
         onWarning={showHeaderWarning}
       />
     )

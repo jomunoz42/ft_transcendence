@@ -12,6 +12,7 @@ export type RelationshipData = {
   friends: DirectoryProfile[]
   incoming: DirectoryProfile[]
   outgoing: DirectoryProfile[]
+  blocked: DirectoryProfile[]
 }
 
 export type FriendsPageData = RelationshipData & {
@@ -19,15 +20,17 @@ export type FriendsPageData = RelationshipData & {
 }
 
 export async function fetchRelationshipData(): Promise<RelationshipData> {
-  const [friends, requests] = await Promise.all([
+  const [friends, requests, blocks] = await Promise.all([
     api<ApiFriend[]>('/api/v1/friends'),
     api<FriendRequests>('/api/v1/friends/requests'),
+    api<ApiFriend[]>('/api/v1/friends/blocks'),
   ])
 
   return {
     friends: convertFriends(friends),
     incoming: convertFriends(requests.incoming),
     outgoing: convertFriends(requests.outgoing),
+    blocked: convertFriends(blocks),
   }
 }
 
@@ -47,6 +50,7 @@ export async function fetchFriendsPageData(
     friends: relationships.friends,
     incoming: relationships.incoming,
     outgoing: relationships.outgoing,
+    blocked: relationships.blocked,
     profiles: otherProfiles,
   }
 }

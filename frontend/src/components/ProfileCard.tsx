@@ -6,6 +6,7 @@ type ProfileCardProps = {
   user: User
   profile: ProfileData | null
   presenceStatus: PresenceStatus
+  friendCount?: number | null
 }
 
 function getPresenceText(status: PresenceStatus) {
@@ -28,6 +29,7 @@ export default function ProfileCard({
   user,
   profile,
   presenceStatus,
+  friendCount = null,
 }: ProfileCardProps) {
   const displayName = user.display_name
   const initials = initialsFor(displayName)
@@ -77,7 +79,7 @@ export default function ProfileCard({
         </div>
 
         <div>
-          <strong>—</strong>
+          <strong>{friendCount ?? '—'}</strong>
           <span>friends</span>
         </div>
       </div>
