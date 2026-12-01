@@ -8,16 +8,15 @@ from app.auth.registration import MAX_DISPLAY_NAME_LENGTH
 MAX_BIO_LENGTH = 5000  # same as the frontend's maxLength
 
 class ProfileUpdate(BaseModel):
-	display_name: Optional[str] = None
+	# Not Optional: None only marks a missing field (see exclude_unset below); an explicit null must be a 422.
+	display_name: str = None
 	bio: Optional[str] = None
-	is_top10_public: Optional[bool] = None
+	is_top10_public: bool = None
 
 	@field_validator("display_name")
 	@classmethod
-	def _display_name(cls, v: Optional[str]) -> Optional[str]:
+	def _display_name(cls, v: str) -> str:
 		"""Same rule as registration: stripped, not empty, no NUL (PostgreSQL rejects NUL in text), at most 100 characters."""
-		if v is None:
-			return v
 		v = v.strip()
 		if not v:
 			raise ValueError("required")
