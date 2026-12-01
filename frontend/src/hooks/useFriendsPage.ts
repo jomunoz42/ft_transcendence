@@ -17,7 +17,6 @@ import {
 } from '../lib/friends.ts'
 import {
   fetchFriendsPageData,
-  fetchRelationshipData,
   performRelationshipAction,
   type RelationshipData,
 } from '../lib/friendsApi.ts'
@@ -95,25 +94,26 @@ export default function useFriendsPage(
     }
   }, [user.id])
 
-  async function refreshRelationships() {
+  async function refreshRelationships(currentUserId: number) {
     const loadId = ++relationshipLoadId.current
-    const relationships = await fetchRelationshipData()
+    const pageData = await fetchFriendsPageData(currentUserId)
     if (loadId === relationshipLoadId.current) {
-      applyRelationshipData(relationships)
+      applyRelationshipData(pageData)
+      setProfiles(pageData.profiles)
     }
   }
 
   useEffect(() => {
     if (notificationRevision === initialRevision.current) return
-    void refreshRelationships().catch(() => {
+    void refreshRelationships(user.id).catch(() => {
       setActionError('Could not refresh relationships.')
     })
-  }, [notificationRevision])
+  }, [notificationRevision, user.id])
 
   useEffect(() => {
     function refreshOnFocus() {
       if (document.visibilityState === 'hidden') return
-      void refreshRelationships().catch(() => {
+      void refreshRelationships(user.id).catch(() => {
         setActionError('Could not refresh relationships.')
       })
     }
@@ -161,7 +161,7 @@ export default function useFriendsPage(
         action,
       )
 
-      await refreshRelationships()
+      await refreshRelationships(user.id)
 
       const message = getActionSuccessMessage(
         action,
