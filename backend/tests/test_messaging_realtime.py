@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import delete, func, select
 
 from app.auth.sessions import end_session, start_session
-from app.db.models import Friendship, Message, Profile, User, UserSession
+from app.db.models import Friendship, Message, Notification, Profile, User, UserSession
 from app.main import manager
 from app.routes.v1.friendships import block_user
 from test_notification_delivery import call
@@ -51,8 +51,13 @@ async def test_events_reach_both_participants_all_sessions_only_after_commit(mes
         rows = stored(factory)  # Independent connection cannot see an uncommitted insert.
         assert len(rows) == 1
         assert user_id in (rows[0].sender_id, rows[0].recipient_id)
-        assert event == EVENT
-        delivered.append(user_id)
+        if event["type"] == "notification":
+            with factory() as session:
+                notification = session.get(Notification, event["data"]["id"])
+                assert notification.recipient_id == rows[0].recipient_id
+        else:
+            assert event == EVENT
+        delivered.append((user_id, event["type"]))
         await original(user_id, event)
 
     async with AsyncExitStack() as stack:
@@ -64,14 +69,32 @@ async def test_events_reach_both_participants_all_sessions_only_after_commit(mes
         monkeypatch.setattr(manager, "send_to_user", check_commit)
         result = await send(tokens, ids)
         assert result.status_code == 201
-        assert delivered == [ids[1], ids[2]]
-        for socket in (actor, first, second):
+        assert delivered == [
+            (ids[1], "messages_changed"),
+            (ids[2], "messages_changed"),
+            (ids[2], "notification"),
+        ]
+        assert await actor.receive_json() == EVENT
+        assert actor._outgoing.empty()
+        for socket in (first, second):
             assert await socket.receive_json() == EVENT
+            assert (await socket.receive_json())["type"] == "notification"
             assert socket._outgoing.empty()
         assert outsider._outgoing.empty()
         # Persistence survives an entirely fresh DB session and REST request.
         response = await call(second_token, "GET", f"/messages/{ids[1]}")
         assert response.json()["messages"] == [result.json()]
+
+
+async def test_message_notification_is_persisted_for_the_recipient(messaging_realtime):
+    _, tokens, ids = messaging_realtime
+    assert (await send(tokens, ids)).status_code == 201
+    assert (await call(tokens[1], "GET", "/notifications")).json() == []
+    notifications = (await call(tokens[2], "GET", "/notifications")).json()
+    assert len(notifications) == 1
+    assert notifications[0]["actor_id"] == ids[1]
+    assert notifications[0]["event_type"] == "message.created"
+    assert notifications[0]["message"] == f"New message from Person {ids[1]}."
 
 
 async def test_reconnect_recovers_offline_and_missed_events(messaging_realtime):
