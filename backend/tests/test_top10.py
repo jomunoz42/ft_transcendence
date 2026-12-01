@@ -5,6 +5,7 @@ from sqlalchemy import case, delete, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models import Song, Top10Entry, User
+from app.crud.top10 import SongAdd, Top10Add, _get_or_create_song, create_top10
 
 
 def make_user(session, email="ranker@myplaylist.test"):
@@ -131,3 +132,29 @@ def test_a_song_still_in_a_top10_cannot_be_deleted(session):
     # RESTRICT is what stops it rather than anything SQLAlchemy does in Python.
     with pytest.raises(IntegrityError):
         session.execute(delete(Song).where(Song.id == song.id))
+
+
+# ── Regression: _get_or_create_song reuses existing catalog rows (#102) ──
+
+
+def test_get_or_create_song_reuses_existing_catalog_entry(session):
+    """A song already in the catalog is returned as-is, not duplicated."""
+    existing = make_song(session, provider_id="track-dup")
+    song_data = SongAdd(provider_id="track-dup", title="Ignored", artist="Ignored")
+
+    result = _get_or_create_song(song_data, session)
+
+    assert result.id == existing.id
+    assert session.query(Song).filter(Song.provider_id == "track-dup").count() == 1
+
+
+def test_add_existing_catalog_song_to_top10_no_duplicate(session):
+    """Adding a song that already exists in the catalog reuses it in the Top 10 entry."""
+    user = make_user(session)
+    existing = make_song(session, provider_id="track-reuse")
+    data = Top10Add(song=SongAdd(provider_id="track-reuse", title="X", artist="X"), rank=1)
+
+    entry = create_top10(user_id=user.id, data=data, session=session)
+
+    assert entry.song_id == existing.id
+    assert session.query(Song).filter(Song.provider_id == "track-reuse").count() == 1
