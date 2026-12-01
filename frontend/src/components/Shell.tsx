@@ -25,6 +25,7 @@ type ShellProps = {
   notificationRevision: number
   connectionStatus: PresenceStatus
   onSessionExpired: () => void
+  loggingOut?: boolean
 }
 
 function getPageTitle(path: Route) {
@@ -52,6 +53,7 @@ export default function Shell({
   notificationRevision,
   connectionStatus,
   onSessionExpired,
+  loggingOut = false,
 }: ShellProps) {
   const pageTitle = getPageTitle(path)
   const darkModeEnabled = theme === 'dark'
@@ -65,7 +67,7 @@ export default function Shell({
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell min-h-screen">
       <a
         className="skip-link"
         href="#main-content"
@@ -79,7 +81,7 @@ export default function Shell({
         onLogout={onLogout}
       />
 
-      <div className="main-column">
+      <div className="main-column min-h-screen min-w-0">
         <header className="topbar">
           <div>
             <h1>{pageTitle}</h1>
@@ -112,8 +114,10 @@ export default function Shell({
                 />
               </span>
             </button>
-            <NotificationBell key={user.id} revision={notificationRevision}
-              connectionStatus={connectionStatus} onSessionExpired={onSessionExpired} />
+            {!loggingOut && (
+              <NotificationBell key={user.id} revision={notificationRevision}
+                connectionStatus={connectionStatus} onSessionExpired={onSessionExpired} />
+            )}
           </div>
         </header>
 

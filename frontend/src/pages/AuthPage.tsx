@@ -121,7 +121,7 @@ export default function AuthPage({
   }
 
   return (
-    <div className="auth-layout">
+    <main id="main-content" className="auth-layout grid place-items-center">
       <AuthForm
         register={register}
         errors={errors}
@@ -129,6 +129,6 @@ export default function AuthPage({
         submitting={submitting}
         onSubmit={submit}
       />
-    </div>
+    </main>
   )
 }

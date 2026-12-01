@@ -28,6 +28,9 @@ it('clears account state and browser cache, closes the socket, and protects sett
   let deleted = false
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), 'https://testserver').pathname
+    if (path === '/api/v1/auth/session') {
+      return json({ authenticated: !deleted })
+    }
     if (path === '/api/v1/auth/me') {
       return deleted ? json({ detail: 'Not authenticated' }, 401) : json({ id: 1, display_name: 'Alice' })
     }
@@ -48,7 +51,7 @@ it('clears account state and browser cache, closes the socket, and protects sett
   render(<App />)
   const user = userEvent.setup()
   await screen.findByRole('heading', { name: 'Privacy and account' })
-  expect(fetch).toHaveBeenCalledWith('/api/v1/auth/me', expect.objectContaining({ cache: 'no-store' }))
+  expect(fetch).toHaveBeenCalledWith('/api/v1/auth/session', expect.objectContaining({ cache: 'no-store' }))
   await waitFor(() => expect(Socket.instances.length).toBe(1))
   await user.click(screen.getByRole('button', { name: 'Email me a deletion token' }))
   await screen.findByLabelText('Token from your email')
