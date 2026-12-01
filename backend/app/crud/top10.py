@@ -23,7 +23,7 @@ class Top10Update(BaseModel):
 
 def _get_or_create_song(song_data: SongAdd, session: Session) -> Song:
 	song = session.query(Song).filter(
-		and_(Song.provider == "spotify", Song.provider_id == song_data.provider_id)
+		Song.provider_id == song_data.provider_id
 	).first()
 	if song is None:
 		song = Song(
@@ -41,7 +41,7 @@ def _get_or_create_song(song_data: SongAdd, session: Session) -> Song:
 				session.flush()
 		except IntegrityError:
 			song = session.query(Song).filter(
-				and_(Song.provider == "spotify", Song.provider_id == song_data.provider_id)
+				Song.provider_id == song_data.provider_id
 			).first()
 	return song
 
