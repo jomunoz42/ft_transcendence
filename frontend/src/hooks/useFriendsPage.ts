@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
 } from 'react'
 
@@ -10,8 +11,6 @@ import {
 } from '../lib/api.ts'
 import {
   getActionSuccessMessage,
-  getStoredBlockedIds,
-  storeBlockedIds,
   type DirectoryProfile,
   type RelationshipAction,
   type RelationshipState,
@@ -26,10 +25,12 @@ import {
 export default function useFriendsPage(
   user: User,
   onWarning: (message: string) => void,
+  notificationRevision: number,
 ) {
   const [friends, setFriends] = useState<DirectoryProfile[]>([])
   const [incomingRequests, setIncomingRequests] = useState<DirectoryProfile[]>([])
   const [outgoingRequests, setOutgoingRequests] = useState<DirectoryProfile[]>([])
+  const [blockedUsers, setBlockedUsers] = useState<DirectoryProfile[]>([])
   const [profiles, setProfiles] = useState<DirectoryProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -39,18 +40,23 @@ export default function useFriendsPage(
   const [workingUserId, setWorkingUserId] = useState<number | null>(null)
   const [addFriendOpen, setAddFriendOpen] = useState(false)
 
-  const [blockedIds, setBlockedIds] = useState<Set<number>>(() => {
-    return getStoredBlockedIds(user.id)
-  })
+  const relationshipLoadId = useRef(0)
+  const initialRevision = useRef(notificationRevision)
 
-  useEffect(() => {
-    storeBlockedIds(user.id, blockedIds)
-  }, [blockedIds, user.id])
+  function applyRelationshipData(
+    relationships: RelationshipData,
+  ) {
+    setFriends(relationships.friends)
+    setIncomingRequests(relationships.incoming)
+    setOutgoingRequests(relationships.outgoing)
+    setBlockedUsers(relationships.blocked)
+  }
 
   useEffect(() => {
     let cancelled = false
 
     async function loadPage() {
+      const loadId = ++relationshipLoadId.current
       try {
         const pageData = await fetchFriendsPageData(user.id)
 
@@ -58,10 +64,11 @@ export default function useFriendsPage(
           return
         }
 
-        setFriends(pageData.friends)
-        setIncomingRequests(pageData.incoming)
-        setOutgoingRequests(pageData.outgoing)
+        if (loadId === relationshipLoadId.current) {
+          applyRelationshipData(pageData)
+        }
         setProfiles(pageData.profiles)
+        setError('')
       } catch (reason) {
         if (cancelled) {
           return
@@ -84,21 +91,40 @@ export default function useFriendsPage(
 
     return () => {
       cancelled = true
+      relationshipLoadId.current += 1
     }
   }, [user.id])
 
-  function applyRelationshipData(
-    relationships: RelationshipData,
-  ) {
-    setFriends(relationships.friends)
-    setIncomingRequests(relationships.incoming)
-    setOutgoingRequests(relationships.outgoing)
+  async function refreshRelationships() {
+    const loadId = ++relationshipLoadId.current
+    const relationships = await fetchRelationshipData()
+    if (loadId === relationshipLoadId.current) {
+      applyRelationshipData(relationships)
+    }
   }
 
-  async function refreshRelationships() {
-    const relationships = await fetchRelationshipData()
-    applyRelationshipData(relationships)
-  }
+  useEffect(() => {
+    if (notificationRevision === initialRevision.current) return
+    void refreshRelationships().catch(() => {
+      setActionError('Could not refresh relationships.')
+    })
+  }, [notificationRevision])
+
+  useEffect(() => {
+    function refreshOnFocus() {
+      if (document.visibilityState === 'hidden') return
+      void refreshRelationships().catch(() => {
+        setActionError('Could not refresh relationships.')
+      })
+    }
+
+    window.addEventListener('focus', refreshOnFocus)
+    document.addEventListener('visibilitychange', refreshOnFocus)
+    return () => {
+      window.removeEventListener('focus', refreshOnFocus)
+      document.removeEventListener('visibilitychange', refreshOnFocus)
+    }
+  }, [user.id])
 
   function clearActionMessages() {
     setActionError('')
@@ -122,24 +148,6 @@ export default function useFriendsPage(
     clearActionMessages()
   }
 
-  function blockUser(userId: number) {
-    setBlockedIds((currentIds) => {
-      const nextIds = new Set(currentIds)
-      nextIds.add(userId)
-
-      return nextIds
-    })
-  }
-
-  function unblockUser(userId: number) {
-    setBlockedIds((currentIds) => {
-      const nextIds = new Set(currentIds)
-      nextIds.delete(userId)
-
-      return nextIds
-    })
-  }
-
   async function handleRelationshipAction(
     userId: number,
     action: RelationshipAction,
@@ -152,14 +160,6 @@ export default function useFriendsPage(
         userId,
         action,
       )
-
-      if (action === 'block') {
-        blockUser(userId)
-      }
-
-      if (action === 'unblock') {
-        unblockUser(userId)
-      }
 
       await refreshRelationships()
 
@@ -178,16 +178,6 @@ export default function useFriendsPage(
         setQuery('')
       }
     } catch (reason) {
-      if (
-        action === 'unblock' &&
-        reason instanceof ApiError &&
-        reason.status === 404
-      ) {
-        unblockUser(userId)
-        setActionMessage('No active block was found. The saved blocked status was cleared.')
-        return
-      }
-
       if (
         action === 'request' &&
         reason instanceof ApiError &&
@@ -213,7 +203,7 @@ export default function useFriendsPage(
   function getRelationship(
     userId: number,
   ): RelationshipState {
-    if (blockedIds.has(userId)) {
+    if (blockedUsers.some((profile) => profile.user_id === userId)) {
       return 'blocked'
     }
 
@@ -257,6 +247,8 @@ export default function useFriendsPage(
   return {
     friends,
     incomingRequests,
+    outgoingRequests,
+    blockedUsers,
     matchingProfiles,
     loading,
     error,

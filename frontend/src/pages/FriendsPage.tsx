@@ -1,5 +1,6 @@
 import FriendsListSection from '../components/friends/FriendList.tsx'
 import FriendRequestsSection from '../components/friends/FriendRequest.tsx'
+import RelationshipList from '../components/friends/RelationshipList.tsx'
 import useFriendsPage from '../hooks/useFriendsPage.ts'
 import type { User } from '../lib/api.ts'
 import type { Presence } from '../lib/friends.ts'
@@ -7,15 +8,17 @@ import type { Presence } from '../lib/friends.ts'
 type FriendsPageProps = {
   user: User
   presence: Presence
+  notificationRevision: number
   onWarning: (message: string) => void
 }
 
 export default function FriendsPage({
   user,
   presence,
+  notificationRevision,
   onWarning,
 }: FriendsPageProps) {
-  const friendsPage = useFriendsPage(user, onWarning)
+  const friendsPage = useFriendsPage(user, onWarning, notificationRevision)
 
   function renderActionMessage() {
     if (friendsPage.actionError) {
@@ -68,6 +71,28 @@ export default function FriendsPage({
         onQueryChange={friendsPage.changeQuery}
         onTogglePanel={friendsPage.toggleAddFriendPanel}
         onClosePanel={friendsPage.closeAddFriendPanel}
+        onAction={friendsPage.handleRelationshipAction}
+      />
+
+      <RelationshipList
+        title="Outgoing requests"
+        emptyMessage="No outgoing requests."
+        profiles={friendsPage.outgoingRequests}
+        relationship="sent"
+        loading={friendsPage.loading}
+        error={friendsPage.error}
+        workingUserId={friendsPage.workingUserId}
+        onAction={friendsPage.handleRelationshipAction}
+      />
+
+      <RelationshipList
+        title="Blocked users"
+        emptyMessage="No blocked users."
+        profiles={friendsPage.blockedUsers}
+        relationship="blocked"
+        loading={friendsPage.loading}
+        error={friendsPage.error}
+        workingUserId={friendsPage.workingUserId}
         onAction={friendsPage.handleRelationshipAction}
       />
     </div>
