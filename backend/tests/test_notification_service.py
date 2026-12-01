@@ -32,7 +32,7 @@ def create(session, recipient_id, key="event:1"):
 
 def test_create_rolls_back_with_the_callers_other_changes(session, recipient):
     recipient_id = recipient.id
-    recipient.is_verified = True
+    recipient.failed_login_count = 3
     notification = create(session, recipient_id)
     notification_id = notification.id
     assert unread_count(session, recipient_id) == 1
@@ -40,7 +40,7 @@ def test_create_rolls_back_with_the_callers_other_changes(session, recipient):
     session.rollback()
 
     assert session.get(Notification, notification_id) is None
-    assert not session.get(User, recipient_id).is_verified
+    assert session.get(User, recipient_id).failed_login_count == 0
     assert unread_count(session, recipient_id) == 0
     assert create(session, recipient_id).id != notification_id  # rollback did not consume the event key
 

@@ -33,7 +33,6 @@ def song_model_mapping(track: SpotifyTrack):
 		album=track.album.get("name"),
 		cover_url=track.album.get("images")[0]["url"],
 		duration_ms=track.duration_ms,
-		metadata_=track.model_dump(),
 	)
 
 class Spotify():

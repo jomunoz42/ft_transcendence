@@ -1,0 +1,133 @@
+# Why's — database
+
+Why André's database code is built the way it is. How to *use* it is in
+[`../database.md`](../database.md).
+
+## Why SQLAlchemy + Alembic, and what does each do?
+
+They are two different tools that are easy to mix up:
+
+| | SQLAlchemy | Alembic |
+|---|---|---|
+| Is | the ORM | the migration tool |
+| Deals with | rows and data | table structure (`CREATE`/`ALTER TABLE`) |
+| Runs | on every request | once per schema change |
+
+SQLAlchemy is the standard Python route, and Alembic comes from the same authors.
+The team switched from Prisma (TypeScript-first) before any code depended on it.
+
+Things that trip people up:
+- `--autogenerate` diffs the models against the database. It misses renames
+  and some constraint changes, so **read every generated file** before applying it.
+- A model Alembic cannot import is invisible to it. New models go in
+  `backend/app/db/models.py`.
+- The connection string comes from `DATABASE_URL` in `.env`, never from
+  `alembic.ini`, so credentials stay out of git.
+
+## Why one migration file per change?
+
+Each file is one step of schema history, like a commit. The database stores the
+last step it applied (table `alembic_version`), and `alembic upgrade head` runs
+only the steps after it. If you edit an already-applied file, every existing
+database skips your change.
+
+**New change = new file. Never edit an applied one.** Files are named after what
+they do (`friendships.py`), from the `-m` you pass to `alembic revision`.
+
+## Why does DB code live in `backend/app/db/` and not `database/`?
+
+The running app has to import the models and sessions, so they must sit inside the
+Python package. `database/` holds what is not imported: the dev guide and the
+`db-check.sh` script.
+
+## Why do friend requests work this way?
+
+The rules are in [`database.md`](../database.md#friend-requests). The reasons:
+- **Asking back accepts.** Two pending rows would leave both people waiting, and
+  every "are A and B friends?" query would have to check both directions.
+- **Only the person who said no can reopen.** That person can change their mind,
+  but nobody can spam requests after being declined. Reopening goes back to
+  `pending`, so the other person still has to say yes. That is why decline
+  keeps the row.
+- **Cancel and remove delete the row.** No feature needs the history of a past
+  friendship, so afterwards either person can simply ask again.
+- **Blocks have their own table, one row per blocker.** A block is one-way:
+  only the blocker can lift it. If Alice and Bob block each other and Alice
+  unblocks, Bob's block must still protect him, so each block is its own row.
+- **The blocked user gets 404, not 403.** The frontend only knows what the
+  backend sends, so any "you are blocked" answer would tell Bob. A 404 looks
+  exactly like a user he cannot reach.
+
+## Why are the rules in the route module and not in `crud/`?
+
+`crud/friendship.py` only runs queries and never decides what is allowed. The
+decisions live in plain functions in `routes/v1/friendships.py`, next to the
+endpoints that call them, following the backend's layout. The endpoints stay
+thin: they turn `NotFound` into 404 and `NotAllowed` into 409, and commit. The
+rules can be tested without HTTP.
+
+## Why does `list_friends` leave out deleted accounts, but `are_friends` does not?
+
+A soft-deleted account is gone for everyone, the same rule login and sessions
+follow, so it must not show up in anyone's friends list. `are_friends` answers
+about two users the caller already has; a deleted user's profile or Top 10
+should already return 404 before anyone asks.
+
+## Why bigint ids, and not unsigned or UUID?
+
+Postgres has no unsigned integers, and an autoincrement id never goes negative
+anyway. Bigint is simple and fast. If ids ever become public-facing (in URLs),
+switching to UUID is cheap while there is no real data.
+
+## Why are rules enforced by Postgres and not only in Python?
+
+With constraints in the database (unique, check, foreign keys), a bug in any route
+cannot store bad data. The insert fails with `IntegrityError` instead. Only rules
+that depend on *who is asking* live in code: who can see a Top 10 is decided by
+routes, and max comment length is decided by the endpoint.
+
+Three more rules follow the same idea:
+- **Emails must be lowercase** (`ck_users_email_lowercase`). The app lowercases,
+  but this stops any other insert path (Google login, a seed script) from
+  creating `A@x.com` next to `a@x.com`.
+- **Defaults live in the database too** (`server_default`), not only in Python,
+  so a seed script or a psql insert gets `failed_login_count = 0` and
+  `status = 'pending'` like the app does.
+- **Foreign-key columns are indexed.** Postgres never does this on its own, and
+  without the index, "all sessions of this user" or deleting a user reads the
+  whole table.
+
+## Why is the Top 10 rank check deferrable, but immediate by default?
+
+So two entries can swap ranks in place, keep their ids, and the code stays ORM.
+
+- A plain `UNIQUE (user_id, rank)` is checked after each row. One UPDATE that
+  gives A rank 2 and B rank 1 fails at the first row, because B still holds 2.
+- `DEFERRABLE INITIALLY IMMEDIATE` is checked at the end of each statement
+  instead (the SQL standard behaviour). The same UPDATE, written with the ORM
+  (`update(Top10Entry)` + `case`), swaps both rows in one go. A real duplicate
+  is still refused at the end of that statement.
+- Not `INITIALLY DEFERRED`: every write would then fail only at `commit()`.
+  Routes catch `IntegrityError` at `flush()` to answer 409, and the tests turn
+  each commit into a savepoint release, which never checks deferred
+  constraints.
+
+## Why was there an unused-columns audit, and what did it drop?
+
+The first schema guessed at columns before any route existed. Once the routes
+were done, issue #16 checked every column: does some code write it, and does
+something read it? A column that fails both only costs space, ends up in the
+GDPR export, and makes readers think a feature exists.
+
+Dropped:
+- `profiles.is_online`, `profiles.last_seen_at` (PR #100): presence lives in
+  memory in the WebSocket layer, so these were always `false` and empty.
+- `users.is_verified`: no email verification exists, so it was always `false`.
+- `songs.metadata`: a raw copy of the Spotify track that nothing read. Keeping
+  third-party data nobody uses goes against GDPR data minimization.
+- `songs.updated_at`: no code changes a song after insert, so it always
+  equalled `created_at`.
+
+Kept on purpose: `updated_at` stays on the tables whose rows change (users,
+profiles, Top 10 entries, friendships, comments, reactions, avatars). The
+notifications use `friendships.updated_at` in their `event_key`.

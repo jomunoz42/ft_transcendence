@@ -9,7 +9,6 @@ from __future__ import annotations
 import datetime
 
 from sqlalchemy import (
-    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -39,7 +38,6 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     password_hash: Mapped[str | None] = mapped_column(String)  # NULL = OAuth-only account
-    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
     locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))  # legacy soft-delete marker; confirmed deletion removes the row
@@ -93,9 +91,7 @@ class Song(Base):
     album: Mapped[str | None] = mapped_column(String)
     cover_url: Mapped[str | None] = mapped_column(String)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
-    metadata_: Mapped[dict] = mapped_column("metadata", JSON, default=dict, server_default=text("'{}'"), nullable=False)  # provider-specific extras
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     top10_entries: Mapped[list["Top10Entry"]] = relationship(back_populates="song")
 

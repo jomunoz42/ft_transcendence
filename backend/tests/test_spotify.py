@@ -55,7 +55,6 @@ def test_song_model_mapping_extracts_all_fields():
     assert song.album == "All Eyez on Me"
     assert song.cover_url == "https://i.scdn.co/image/abc123"
     assert song.duration_ms == 265000
-    assert song.metadata_ == track.model_dump()
 
 
 def test_spotify_search_parses_api_response():

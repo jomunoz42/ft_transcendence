@@ -41,7 +41,6 @@ def update_user(user_id: int, data: UserUpdate, session: Session):
 				user.password_hash = hash_password(data.password)
 			if email is not None:
 				user.email = email
-				user.is_verified = False
 	except IntegrityError:
 		raise errors.HTTP_409_EMAIL_TAKEN from None
 	return user

@@ -89,11 +89,11 @@ def test_empty_export_is_readable_versioned_and_delivered_to_account_email(sessi
     assert response.content.endswith(b"\n")
     assert b"\n  \"account\"" in response.content
     exported = json.loads(response.content)
-    assert exported["format_version"] == 5
+    assert exported["format_version"] == 6
     assert exported["exported_at"]
     assert exported["account"]["email"] == "alice@privacy.test"
     assert set(exported["account"]) == {
-        "id", "email", "is_verified", "failed_login_count", "locked_until",
+        "id", "email", "failed_login_count", "locked_until",
         "deleted_at", "created_at", "updated_at",
     }
     assert exported["profile"]["display_name"] == "Alice"
@@ -162,7 +162,7 @@ def test_populated_export_is_scoped_and_excludes_secrets(session, client, mailer
     bob = make_user(session, "bob@privacy.test", "Bob")
     carol = make_user(session, "carol@privacy.test", "Carol")
     alice_id, bob_id, carol_id = alice.id, bob.id, carol.id
-    song = Song(provider="spotify", provider_id="track-one", title="Café", artist="Artist", metadata_={"internal_secret": "song-private"})
+    song = Song(provider="spotify", provider_id="track-one", title="Café", artist="Artist")
     session.add(song)
     session.flush()
     session.add_all([
@@ -199,7 +199,7 @@ def test_populated_export_is_scoped_and_excludes_secrets(session, client, mailer
     for private in (
         "bob@privacy.test", "carol@privacy.test", "secret-hash-Álice",
         "Other user's private comment", "Bob private notification",
-        "Unexpected private text", "private:source", "song-private",
+        "Unexpected private text", "private:source",
         "token_hash", "password_hash", "event_key", "actor_id",
     ):
         assert private not in body

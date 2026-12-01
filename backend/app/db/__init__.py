@@ -29,7 +29,7 @@ def get_session():
 
 def _me(user: User) -> dict:
     """The user fields the API may show; never the password hash."""
-    return {"email": user.email, "is_verified": user.is_verified, "created_at": user.created_at, "updated_at": user.updated_at, "deleted_at": user.deleted_at}
+    return {"email": user.email, "created_at": user.created_at, "updated_at": user.updated_at, "deleted_at": user.deleted_at}
 
 def _me_profile(profile: Profile) -> dict:
     """The user fields the API may show; never the password hash."""
