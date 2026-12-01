@@ -75,8 +75,6 @@ class Profile(Base):
     avatar_url: Mapped[str] = mapped_column(String, server_default=text("'/api/v1/avatars/default'"), nullable=False)  # the default until an upload, then /api/v1/avatars/{user_id}?v=...
     bio: Mapped[str | None] = mapped_column(String)
     is_top10_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)  # False = friends only; enforced in the route layer, not the DB
-    is_online: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)  # written by the WebSocket layer, read elsewhere
-    last_seen_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

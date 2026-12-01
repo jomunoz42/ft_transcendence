@@ -17,10 +17,10 @@ def test_a_user_inserted_with_plain_sql_gets_the_defaults(session):
         text("SELECT is_verified, failed_login_count FROM users WHERE id = :id"), {"id": user_id}
     ).one()
     profile = session.execute(
-        text("SELECT is_top10_public, is_online FROM profiles WHERE user_id = :id"), {"id": user_id}
+        text("SELECT is_top10_public FROM profiles WHERE user_id = :id"), {"id": user_id}
     ).one()
     assert tuple(user) == (False, 0)
-    assert tuple(profile) == (False, False)
+    assert tuple(profile) == (False,)
 
 
 def test_a_friendship_inserted_with_plain_sql_starts_pending(session):

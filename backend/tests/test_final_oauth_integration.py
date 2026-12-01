@@ -44,7 +44,7 @@ def make_oauth_only_user(session, provider_id):
     return user
 
 
-def test_version_four_export_contains_avatar_and_oauth_identity(session, client, mailer):
+def test_export_contains_avatar_and_oauth_identity(session, client, mailer):
     user = make_oauth_only_user(session, "synthetic-export-identity")
     token = start_session(session, user)
     client.cookies.set(SESSION_COOKIE_NAME, token)
@@ -61,7 +61,7 @@ def test_version_four_export_contains_avatar_and_oauth_identity(session, client,
     response = client.post("/api/v1/privacy/export")
     assert response.status_code == 200
     exported = response.json()
-    assert exported["format_version"] == 4
+    assert exported["format_version"] == 5
     assert exported["avatar"]["media_type"] == "image/webp"
     assert exported["avatar"]["encoding"] == "base64"
     assert base64.b64decode(exported["avatar"]["data"], validate=True) == stored

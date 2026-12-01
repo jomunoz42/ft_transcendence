@@ -67,10 +67,10 @@ number. Treat the array as a set; ordering has no UI meaning.
 For a known accepted friend, absence means offline **only while this connection
 has received a snapshot and remains connected**. The snapshot is not the friend
 roster: an absent ID could also be a removed friendship. Obtain names and the
-roster separately; there is currently no friends-list or friendship-acceptance
-HTTP route. A temporary view may use the two demo accounts' IDs and names.
-Do not use the database profile `is_online`/`last_seen_at` fields: this transport
-does not update them.
+roster separately: `GET /api/v1/friends` lists accepted friends, and
+`POST /api/v1/friends/accept/{them_id}` accepts a request.
+The database stores no presence: `profiles` has no `is_online` or `last_seen_at`
+column (dropped in #100). Presence exists only in this transport.
 
 Snapshots can recur on the same connection. Friendship IDs are refreshed every
 five seconds, plus queue/database time; a changed friend set triggers a replacement

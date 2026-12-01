@@ -12,7 +12,7 @@ from app.db.models import (
 )
 from app.notifications import MESSAGES
 
-EXPORT_VERSION = 4
+EXPORT_VERSION = 5
 
 
 def _timestamp(value: datetime.datetime | None) -> str | None:
@@ -82,8 +82,6 @@ def build_user_export(session: Session, user: User) -> dict:
             "avatar_url": profile.avatar_url,
             "bio": profile.bio,
             "is_top10_public": profile.is_top10_public,
-            "is_online": profile.is_online,
-            "last_seen_at": _timestamp(profile.last_seen_at),
             "created_at": _timestamp(profile.created_at),
             "updated_at": _timestamp(profile.updated_at),
         },
