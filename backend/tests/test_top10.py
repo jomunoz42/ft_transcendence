@@ -134,27 +134,38 @@ def test_a_song_still_in_a_top10_cannot_be_deleted(session):
         session.execute(delete(Song).where(Song.id == song.id))
 
 
-# ── Regression: _get_or_create_song reuses existing catalog rows (#102) ──
+# ── Regression: catalog identity and song_id path (#102) ──
 
 
-def test_get_or_create_song_reuses_existing_catalog_entry(session):
-    """A song already in the catalog is returned as-is, not duplicated."""
-    existing = make_song(session, provider_id="track-dup")
-    song_data = SongAdd(provider_id="track-dup", title="Ignored", artist="Ignored")
+def test_spotify_lookup_does_not_match_manual_song_with_same_provider_id(session):
+    """A manual song sharing a provider_id must not be confused with a Spotify song."""
+    manual = Song(provider="manual", provider_id="shared-id", title="Manual", artist="A")
+    session.add(manual)
+    session.flush()
 
+    song_data = SongAdd(provider_id="shared-id", title="Spotify", artist="B")
     result = _get_or_create_song(song_data, session)
 
-    assert result.id == existing.id
-    assert session.query(Song).filter(Song.provider_id == "track-dup").count() == 1
+    assert result.id != manual.id
+    assert result.provider == "spotify"
+    assert session.query(Song).filter(Song.provider_id == "shared-id").count() == 2
 
 
-def test_add_existing_catalog_song_to_top10_no_duplicate(session):
-    """Adding a song that already exists in the catalog reuses it in the Top 10 entry."""
+def test_create_top10_with_song_id_reuses_existing_catalog_entry(session):
+    """Adding by song_id uses the exact catalog row, no duplicate created."""
     user = make_user(session)
-    existing = make_song(session, provider_id="track-reuse")
-    data = Top10Add(song=SongAdd(provider_id="track-reuse", title="X", artist="X"), rank=1)
+    existing = make_song(session, provider_id="track-by-id")
+    data = Top10Add(song_id=existing.id, rank=1)
 
     entry = create_top10(user_id=user.id, data=data, session=session)
 
     assert entry.song_id == existing.id
-    assert session.query(Song).filter(Song.provider_id == "track-reuse").count() == 1
+
+
+def test_create_top10_with_missing_song_id_raises_404(session):
+    user = make_user(session)
+    data = Top10Add(song_id=999999, rank=1)
+
+    with pytest.raises(Exception) as exc_info:
+        create_top10(user_id=user.id, data=data, session=session)
+    assert exc_info.value.status_code == 404

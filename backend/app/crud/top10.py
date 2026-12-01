@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import and_, case, update
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from typing import Literal
 from app.db.models import Top10Entry, Song
 from app import errors
@@ -15,15 +15,24 @@ class SongAdd(BaseModel):
 	duration_ms: int | None = None
 
 class Top10Add(BaseModel):
-	song: SongAdd
+	song: SongAdd | None = None
+	song_id: int | None = None
 	rank: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+	@model_validator(mode="after")
+	def _exactly_one_song_source(self):
+		if self.song is not None and self.song_id is not None:
+			raise ValueError("provide song or song_id, not both")
+		if self.song is None and self.song_id is None:
+			raise ValueError("provide song or song_id")
+		return self
 
 class Top10Update(BaseModel):
 	rank: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 def _get_or_create_song(song_data: SongAdd, session: Session) -> Song:
 	song = session.query(Song).filter(
-		Song.provider_id == song_data.provider_id
+		and_(Song.provider == "spotify", Song.provider_id == song_data.provider_id)
 	).first()
 	if song is None:
 		song = Song(
@@ -41,7 +50,7 @@ def _get_or_create_song(song_data: SongAdd, session: Session) -> Song:
 				session.flush()
 		except IntegrityError:
 			song = session.query(Song).filter(
-				Song.provider_id == song_data.provider_id
+				and_(Song.provider == "spotify", Song.provider_id == song_data.provider_id)
 			).first()
 	return song
 
@@ -50,7 +59,12 @@ def create_top10(user_id: int, data: Top10Add, session: Session) -> Top10Entry:
 	count = session.query(Top10Entry).filter(Top10Entry.user_id == user_id).count()
 	if count >= 10:
 		raise errors.HTTP_409_CONFLICT
-	song = _get_or_create_song(data.song, session)
+	if data.song_id is not None:
+		song = session.query(Song).filter(Song.id == data.song_id).first()
+		if not song:
+			raise errors.HTTP_404_NOT_FOUND
+	else:
+		song = _get_or_create_song(data.song, session)
 	# Check if this user already has this song in their top10
 	existing_song = session.query(Top10Entry).filter(
 		and_(Top10Entry.user_id == user_id, Top10Entry.song_id == song.id)
