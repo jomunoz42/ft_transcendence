@@ -1,0 +1,69 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, it, vi } from 'vitest'
+
+import AuthPage from '../src/pages/AuthPage.tsx'
+import SettingsPage from '../src/pages/SettingsPage.tsx'
+import { api } from '../src/lib/api.ts'
+import { json } from './notificationsServer.ts'
+
+it.each([
+  [422, { field: 'password', reason: 'must be 8 to 128 characters' }, 'password: must be 8 to 128 characters'],
+  [422, { field: 'display_name', reason: 'required' }, 'display name: required'],
+  [409, 'Email already registered', 'Email already registered'],
+  [422, [{ loc: ['body', 'display_name'], msg: 'String should have at most 100 characters' }], 'display_name: String should have at most 100 characters'],
+  [400, { message: 'Invalid request' }, 'Invalid request'],
+  [422, { field: 'email' }, 'The server returned an error (HTTP 422). Check that the backend is running.'],
+] as const)('formats HTTP %s detail %j', async (status, detail, message) => {
+  vi.stubGlobal('fetch', vi.fn(async () => json({ detail }, status)))
+
+  await expect(api('/api/v1/test')).rejects.toMatchObject({
+    status,
+    detail,
+    message,
+  })
+})
+
+it('shows the backend registration field and reason in the form', async () => {
+  const fetch = vi.fn(async () => json({
+    detail: { field: 'password', reason: 'must be 8 to 128 characters' },
+  }, 422))
+  vi.stubGlobal('fetch', fetch)
+  const user = userEvent.setup()
+  const onAuthenticated = vi.fn()
+
+  render(<AuthPage register onAuthenticated={onAuthenticated} />)
+  await user.type(screen.getByLabelText('Display name'), 'Alice')
+  await user.type(screen.getByLabelText('Email address'), 'alice@example.com')
+  await user.type(screen.getByLabelText('Password'), 'validPassword123')
+  await user.click(screen.getByRole('button', { name: /Create account/ }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('password: must be 8 to 128 characters')
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(onAuthenticated).not.toHaveBeenCalled()
+})
+
+it('keeps validation feedback visible in the profile settings form', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      return json({ detail: [{
+        loc: ['body', 'display_name'],
+        msg: 'Value error, contains a NUL character',
+      }] }, 422)
+    }
+
+    return json({ display_name: 'Alice', bio: '', is_top10_public: false })
+  }))
+  const user = userEvent.setup()
+
+  render(<SettingsPage
+    user={{ id: 1, display_name: 'Alice' }}
+    onDisplayNameChange={vi.fn()}
+    onAccountDeleted={vi.fn()}
+  />)
+  await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'display_name: Value error, contains a NUL character',
+  )
+})

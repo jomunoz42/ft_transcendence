@@ -89,7 +89,7 @@ def test_empty_export_is_readable_versioned_and_delivered_to_account_email(sessi
     assert response.content.endswith(b"\n")
     assert b"\n  \"account\"" in response.content
     exported = json.loads(response.content)
-    assert exported["format_version"] == 4
+    assert exported["format_version"] == 5
     assert exported["exported_at"]
     assert exported["account"]["email"] == "alice@privacy.test"
     assert set(exported["account"]) == {

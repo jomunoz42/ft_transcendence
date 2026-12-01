@@ -103,7 +103,6 @@ erDiagram
         varchar display_name
         varchar avatar_url
         boolean is_top10_public
-        boolean is_online
     }
     sessions {
         bigint id PK
@@ -176,7 +175,7 @@ erDiagram
 | Table | Holds | Key fields and rules |
 | --- | --- | --- |
 | `users` | Accounts | `email` unique and lowercase, `password_hash` (argon2, never the password; empty for accounts that only log in with 42), failed login counter and `locked_until` for lockout, `deleted_at` for GDPR soft delete |
-| `profiles` | Public profile, one per user | `display_name`, `avatar_url`, `bio`, `is_top10_public`, `is_online`, `last_seen_at` |
+| `profiles` | Public profile, one per user | `display_name`, `avatar_url`, `bio`, `is_top10_public` |
 | `sessions` | Logged-in browsers | `token_hash` (SHA-256 of the cookie token; the token itself is never stored), `expires_at` |
 | `songs` | Songs from Spotify or added by hand | unique `(provider, provider_id)`, `title`, `artist`, `album`, `cover_url` |
 | `top10_entries` | A user's Top 10 | `rank` 1 to 10; each rank and each song at most once per user |

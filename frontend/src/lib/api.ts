@@ -128,6 +128,10 @@ function getObjectMessage(detail: unknown) {
     return null
   }
 
+  if (isNonEmptyString(detail.field) && isNonEmptyString(detail.reason)) {
+    return `${detail.field.replaceAll('_', ' ')}: ${detail.reason}`
+  }
+
   const message = detail.message
 
   if (!isNonEmptyString(message)) {

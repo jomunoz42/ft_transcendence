@@ -12,7 +12,6 @@ import type { PresenceStatus } from '../websocket/useWebSocket.ts'
 
 type NotificationBellProps = {
   revision: number
-  activeConversationId?: number
   connectionStatus: PresenceStatus
   onSessionExpired: () => void
 }
@@ -25,7 +24,6 @@ function timestamp(value: string) {
 
 export default function NotificationBell({
   revision,
-  activeConversationId,
   connectionStatus,
   onSessionExpired,
 }: NotificationBellProps) {
@@ -59,18 +57,6 @@ export default function NotificationBell({
       lastReadButton.current = null
     }
   }, [items, readingId, loading, loadingMore])
-
-  useEffect(() => {
-    if (activeConversationId === undefined || busy) return
-    if (document.visibilityState !== 'visible' || !document.hasFocus()) return
-
-    const message = items.find((item) => {
-      return item.read_at === null
-        && item.event_type === 'message.created'
-        && item.actor_id === activeConversationId
-    })
-    if (message) void notifications.markRead(message.id)
-  }, [activeConversationId, busy, items, notifications])
 
   useEffect(() => {
     if (!open) return

@@ -64,11 +64,6 @@ export default function Shell({
     themeIcon = sunIcon
   }
 
-  let activeConversationId: number | undefined
-  if (path.startsWith('/messages/')) {
-    activeConversationId = Number(path.split('/').at(-1))
-  }
-
   return (
     <div className="app-shell">
       <a
@@ -118,7 +113,6 @@ export default function Shell({
               </span>
             </button>
             <NotificationBell key={user.id} revision={notificationRevision}
-              activeConversationId={activeConversationId}
               connectionStatus={connectionStatus} onSessionExpired={onSessionExpired} />
           </div>
         </header>

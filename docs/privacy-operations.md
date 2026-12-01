@@ -7,7 +7,7 @@ versioned, indented UTF-8 JSON attachment containing the account, profile,
 ranked Top 10, friendships, outgoing blocks, authored comments and reactions,
 received notifications, messages sent or received by the requester, linked 42
 account identities (`oauth_accounts`), and deletion-request timing when
-applicable. The current format version is 4.
+applicable. The current format version is 5.
 The additive `avatar` field is `null` when no custom avatar is stored; the
 shared default image is not exported. For a custom avatar it contains
 `{"media_type":"image/webp","encoding":"base64","data":"..."}`. Decode
@@ -17,7 +17,9 @@ The `oauth_accounts` array contains only this user's linked accounts as
 `{"provider":"42","provider_id":"...","created_at":"..."}` records. It is
 empty for a password account without a linked provider. Version 4 includes
 both `avatar` and `oauth_accounts`, so consumers can distinguish it from
-version 3. The avatar export requires no database migration.
+version 3. The avatar export requires no database migration. Version 5 drops
+`is_online` and `last_seen_at` from `profile`: the database no longer stores
+presence (`docs/presence-contract.md`).
 Each message appears once with its ID, sender ID, recipient ID, body and
 creation timestamp. The response is marked `Cache-Control: no-store`.
 The export is generated in memory and is not saved on the server or sent by

@@ -34,18 +34,11 @@ SPOTIFY_SEARCH_RESPONSE = {
 }
 
 
-def browser():
-    from fastapi.testclient import TestClient
-    from app.main import app
-    return TestClient(app, base_url="https://testserver")
-
-
 @pytest.fixture
-def alice():
-    b = browser()
-    b.post(f"{API}/auth/register", json=ALICE)
-    b.post(f"{API}/auth/login", json={"email": ALICE["email"], "password": ALICE["password"]})
-    return b
+def alice(client):
+    client.post(f"{API}/auth/register", json=ALICE)
+    client.post(f"{API}/auth/login", json={"email": ALICE["email"], "password": ALICE["password"]})
+    return client
 
 
 # -- Unit tests for Spotify response parsing --
