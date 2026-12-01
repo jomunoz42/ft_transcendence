@@ -24,12 +24,19 @@ export type ProfileComment = {
   body: string
 }
 
+export type ProfileReaction = {
+  id: number
+  author_id: number
+  reaction: 'like' | 'dislike'
+}
+
 export type ProfileData = {
   display_name: string
   bio?: string | null
   is_top10_public?: boolean
   top10_entries?: Top10Entry[]
   comments?: ProfileComment[]
+  reactions?: ProfileReaction[]
 }
 
 type ValidationError = {

@@ -50,6 +50,12 @@
   align-self: start;
 }
 
+.profile-social {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+
 .comment-form {
   display: grid;
   gap: 10px;
@@ -113,8 +119,38 @@
   font-size: 10px;
 }
 
+.comment-actions,
+.reaction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.comment-edit-form {
+  grid-column: 1 / -1;
+}
+
+.comment-edit-form label {
+  font-size: 12px;
+}
+
+.reaction-button[aria-pressed='true'] {
+  border-color: var(--green);
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.reaction-actions .text-button {
+  padding: 0;
+}
+
 @media (max-width: 1050px) {
   .profile-body {
+    gap: 15px;
+  }
+
+  .profile-social {
     gap: 15px;
   }
 }

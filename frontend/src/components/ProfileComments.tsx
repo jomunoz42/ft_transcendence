@@ -15,7 +15,7 @@ type ProfileCommentsProps = {
   user: User
   userId: number
   comments?: ProfileComment[]
-  isFriend: boolean
+  canViewTop10: boolean
   onReload: () => Promise<void>
 }
 
@@ -23,10 +23,12 @@ export default function ProfileComments({
   user,
   userId,
   comments,
-  isFriend,
+  canViewTop10,
   onReload,
 }: ProfileCommentsProps) {
   const [commentBody, setCommentBody] = useState('')
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editBody, setEditBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionMessage, setActionMessage] = useState('')
 
@@ -41,12 +43,13 @@ export default function ProfileComments({
       return
     }
 
-    if (!isFriend) {
+    if (!canViewTop10) {
       return
     }
 
     setBusy(true)
     setActionMessage('')
+    let posted = false
 
     try {
       await api(`/api/v1/profiles/${userId}/comments`, {
@@ -56,15 +59,45 @@ export default function ProfileComments({
         }),
       })
 
+      posted = true
       setCommentBody('')
       await onReload()
     } catch (reason) {
-      const message = getErrorMessage(
-        reason,
-        'Could not post your comment.',
-      )
+      const message = posted
+        ? 'Comment posted, but the page could not refresh. Reload to see the latest comments.'
+        : getErrorMessage(reason, 'Could not post your comment.')
 
       setActionMessage(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveComment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const body = editBody.trim()
+
+    if (!body || editingId === null || !canViewTop10) {
+      return
+    }
+
+    setBusy(true)
+    setActionMessage('')
+    let updated = false
+
+    try {
+      await api(`/api/v1/profiles/${userId}/comments/${editingId}`, {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      })
+      updated = true
+      setEditingId(null)
+      setEditBody('')
+      await onReload()
+    } catch (reason) {
+      setActionMessage(updated
+        ? 'Comment updated, but the page could not refresh. Reload to see the latest comments.'
+        : getErrorMessage(reason, 'Could not update your comment.'))
     } finally {
       setBusy(false)
     }
@@ -73,6 +106,7 @@ export default function ProfileComments({
   async function deleteComment(commentId: number) {
     setBusy(true)
     setActionMessage('')
+    let deleted = false
 
     try {
       await api(
@@ -82,12 +116,12 @@ export default function ProfileComments({
         },
       )
 
+      deleted = true
       await onReload()
     } catch (reason) {
-      const message = getErrorMessage(
-        reason,
-        'Could not delete your comment.',
-      )
+      const message = deleted
+        ? 'Comment deleted, but the page could not refresh. Reload to see the latest comments.'
+        : getErrorMessage(reason, 'Could not delete your comment.')
 
       setActionMessage(message)
     } finally {
@@ -95,22 +129,42 @@ export default function ProfileComments({
     }
   }
 
-  function renderDeleteButton(comment: ProfileComment) {
-    if (comment.author_id !== user.id) {
+  function renderControls(comment: ProfileComment) {
+    const isAuthor = comment.author_id === user.id
+
+    if (!isAuthor && userId !== user.id) {
       return null
     }
 
     return (
-      <button
-        className="text-button"
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          void deleteComment(comment.id)
-        }}
-      >
-        Delete
-      </button>
+      <div className="comment-actions">
+        {isAuthor && editingId !== comment.id && (
+          <button
+            className="text-button"
+            type="button"
+            disabled={busy}
+            aria-label={`Edit comment ${comment.id}`}
+            onClick={() => {
+              setEditingId(comment.id)
+              setEditBody(comment.body)
+              setActionMessage('')
+            }}
+          >
+            Edit
+          </button>
+        )}
+        <button
+          className="text-button"
+          type="button"
+          disabled={busy}
+          aria-label={`Delete comment ${comment.id}`}
+          onClick={() => {
+            void deleteComment(comment.id)
+          }}
+        >
+          Delete
+        </button>
+      </div>
     )
   }
 
@@ -128,13 +182,37 @@ export default function ProfileComments({
         className="comment-item"
         key={comment.id}
       >
-        <p>{comment.body}</p>
+        {editingId === comment.id ? (
+          <form className="comment-form comment-edit-form" onSubmit={saveComment}>
+            <label htmlFor={`comment-edit-${comment.id}`}>Edit your comment</label>
+            <textarea
+              id={`comment-edit-${comment.id}`}
+              value={editBody}
+              rows={3}
+              maxLength={2000}
+              onChange={(event) => setEditBody(event.target.value)}
+            />
+            <div className="comment-actions">
+              <button className="button button-dark" type="submit" disabled={busy || !editBody.trim()}>
+                Save comment
+              </button>
+              <button
+                className="text-button"
+                type="button"
+                disabled={busy}
+                onClick={() => setEditingId(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : <p>{comment.body}</p>}
 
         <small>
           Listener #{comment.author_id}
         </small>
 
-        {renderDeleteButton(comment)}
+        {renderControls(comment)}
       </article>
     ))
   }
@@ -155,10 +233,10 @@ export default function ProfileComments({
   }
 
   function renderConversation() {
-    if (!isFriend) {
+    if (!canViewTop10) {
       return (
         <p className="social-state">
-          Comments are available between friends.
+          Comments are unavailable for this Top 10.
         </p>
       )
     }
@@ -173,6 +251,7 @@ export default function ProfileComments({
           onSubmit={sendComment}
         >
           <textarea
+            aria-label="Write a comment"
             value={commentBody}
             rows={3}
             maxLength={2000}
