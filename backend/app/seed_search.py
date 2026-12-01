@@ -28,8 +28,6 @@ def seed_search(session: Session) -> int:
             "album": None if index >= 50 else ("Demo Sessions" if index < 30 else "Demo Nights"),
             "duration_ms": None if index >= 50 else 150_000 + index * 1000,
             "created_at": start + timedelta(days=index // 2),
-            "updated_at": start + timedelta(days=index // 2),
-            "metadata_": {},
         })
     statement = insert(Song).values(rows).on_conflict_do_nothing(
         index_elements=[Song.provider, Song.provider_id],

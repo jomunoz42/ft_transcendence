@@ -29,7 +29,7 @@ def authenticated(session, client):
 def catalog(session, authenticated):
     rows = [
         Song(provider=PROVIDER, provider_id="1", title="zebra", artist="Alpha",
-             album="Evening", metadata_={"private_provider_payload": True}),
+             album="Evening"),
         Song(provider=PROVIDER, provider_id="2", title="Alpha", artist="Beta", album=None),
         Song(provider=PROVIDER, provider_id="3", title="alpha", artist="alpha", album="Morning"),
         Song(provider=PROVIDER, provider_id="4", title="100%_pure/\\", artist="Gamma", album="Evening"),

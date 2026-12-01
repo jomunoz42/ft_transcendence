@@ -12,7 +12,7 @@ from app.db.models import (
 )
 from app.notifications import MESSAGES
 
-EXPORT_VERSION = 5
+EXPORT_VERSION = 6
 
 
 def _timestamp(value: datetime.datetime | None) -> str | None:
@@ -69,7 +69,6 @@ def build_user_export(session: Session, user: User) -> dict:
         "account": {
             "id": user.id,
             "email": user.email,
-            "is_verified": user.is_verified,
             "failed_login_count": user.failed_login_count,
             "locked_until": _timestamp(user.locked_until),
             "deleted_at": _timestamp(user.deleted_at),
