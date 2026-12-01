@@ -67,7 +67,7 @@ tests = [
 		Exp(status_code=200),
 	),
 	(
-		Req(uri='/api/v1/settings', method='POST', body={"email": "victor.barre@newemail.com"}),
+		Req(uri='/api/v1/settings', method='POST', body={"email": "victor.barre@newemail.com", "current_password": "wefgvwervrevrevver"}),
 		Exp(status_code=200),
 	),
 	(
@@ -75,7 +75,7 @@ tests = [
 		Exp(status_code=200, body={"email": "victor.barre@newemail.com"}),
 	),
 	(
-		Req(uri='/api/v1/settings', method='POST', body={"email": "victor@edwed.com"}),
+		Req(uri='/api/v1/settings', method='POST', body={"email": "victor@edwed.com", "current_password": "wefgvwervrevrevver"}),
 		Exp(status_code=200),
 	),
 	(
