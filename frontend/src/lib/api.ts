@@ -1,6 +1,7 @@
 export type User = {
   id: number
   display_name: string
+  avatar_url?: string | null
 }
 
 export type Song = {
@@ -35,6 +36,7 @@ export type ProfileReaction = {
 
 export type ProfileData = {
   display_name: string
+  avatar_url?: string | null
   bio?: string | null
   is_top10_public?: boolean
   top10_entries?: Top10Entry[]
@@ -198,7 +200,11 @@ export async function api<T>(
 ): Promise<T> {
   const headers = new Headers(init.headers)
 
-  if (init.body) {
+  if (
+    init.body &&
+    !(init.body instanceof FormData) &&
+    !headers.has('Content-Type')
+  ) {
     headers.set('Content-Type', 'application/json')
   }
 
@@ -212,10 +218,16 @@ export async function api<T>(
     const detail = await readErrorDetail(response)
 
     const retryAfter = Number(response.headers.get('Retry-After'))
+    let retryAfterSeconds: number | null = null
+
+    if (Number.isFinite(retryAfter) && retryAfter > 0) {
+      retryAfterSeconds = retryAfter
+    }
+
     throw new ApiError(
       response.status,
       detail,
-      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+      retryAfterSeconds,
     )
   }
 

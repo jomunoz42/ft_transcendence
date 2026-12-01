@@ -10,7 +10,7 @@ import {
 } from '../app/routes.tsx'
 import logoIcon from '../assets/icons/logoIcon.png'
 import type { User } from '../lib/api.ts'
-import { initialsFor } from '../lib/format.ts'
+import Avatar from './Avatar.tsx'
 import Link from './Link.tsx'
 
 type SidebarProps = {
@@ -152,7 +152,6 @@ export default function Sidebar({
   onLogout,
 }: SidebarProps) {
   const displayName = user.display_name
-  const initials = initialsFor(displayName)
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
@@ -275,12 +274,11 @@ export default function Sidebar({
           aria-controls="profile-menu"
           onClick={toggleProfileMenu}
         >
-          <span
-            className="avatar avatar-small sidebar-profile-avatar"
-            aria-hidden="true"
-          >
-            {initials}
-          </span>
+          <Avatar
+            displayName={displayName}
+            avatarUrl={user.avatar_url}
+            className="avatar-small sidebar-profile-avatar"
+          />
 
           <span>
             <strong>{displayName}</strong>

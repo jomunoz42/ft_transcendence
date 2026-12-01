@@ -1,6 +1,6 @@
 import type { ProfileData, User } from '../lib/api.ts'
-import { initialsFor } from '../lib/format.ts'
 import type { PresenceStatus } from '../websocket/useWebSocket.ts'
+import Avatar from './Avatar.tsx'
 
 type ProfileCardProps = {
   user: User
@@ -32,7 +32,6 @@ export default function ProfileCard({
   friendCount = null,
 }: ProfileCardProps) {
   const displayName = user.display_name
-  const initials = initialsFor(displayName)
   const presenceText = getPresenceText(presenceStatus)
 
   let presenceClassName = 'online-dot'
@@ -50,9 +49,11 @@ export default function ProfileCard({
   return (
     <section className="card profile-card">
       <div className="profile-card-top">
-        <span className="avatar avatar-large">
-          {initials}
-        </span>
+        <Avatar
+          displayName={displayName}
+          avatarUrl={profile?.avatar_url}
+          className="avatar-large"
+        />
 
         <span
           className={presenceClassName}
