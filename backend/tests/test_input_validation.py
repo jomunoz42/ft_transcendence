@@ -115,6 +115,36 @@ def test_a_bad_profile_update_is_refused_without_a_server_error(friends, body):
     assert 400 <= response.status_code < 500
 
 
+def profile_fields(b: TestClient) -> dict:
+    """The fields of my profile that a profile update can change."""
+    profile = b.get(f"{API}/profiles/me").json()
+    return {field: profile[field] for field in ("display_name", "bio", "is_top10_public")}
+
+
+@pytest.fixture
+def alice_with_bio(friends):
+    """Alice with every updatable profile field set to something other than its default."""
+    alice, _, _ = friends
+    alice.post(f"{API}/profiles/me", json={"bio": "old bio", "is_top10_public": True})
+    return alice
+
+
+@pytest.mark.parametrize("field", ["display_name", "is_top10_public"])
+def test_a_null_for_a_required_profile_field_is_refused_and_changes_nothing(alice_with_bio, field):
+    response = alice_with_bio.post(f"{API}/profiles/me", json={field: None, "bio": "new bio"})
+
+    assert response.status_code == 422
+    assert profile_fields(alice_with_bio) == {"display_name": "Alice", "bio": "old bio", "is_top10_public": True}
+
+
+@pytest.mark.parametrize("bio", [None, "new bio"])
+def test_a_bio_only_update_sets_or_clears_the_bio_and_keeps_the_rest(alice_with_bio, bio):
+    response = alice_with_bio.post(f"{API}/profiles/me", json={"bio": bio})
+
+    assert response.status_code == 200
+    assert profile_fields(alice_with_bio) == {"display_name": "Alice", "bio": bio, "is_top10_public": True}
+
+
 BAD_COMMENTS = [{}, {"body": ""}, {"body": "   "}, {"body": None}, {"body": "hi\x00"}]
 
 
