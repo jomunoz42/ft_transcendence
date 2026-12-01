@@ -14,10 +14,19 @@ import {
   api,
   type User,
 } from '../lib/api.ts'
+import { getOAuthErrorMessage } from '../lib/oauthErrors.ts'
 
 type AuthPageProps = {
   register?: boolean
   onAuthenticated: (user: User) => void
+}
+
+function getInitialGeneralError(register: boolean) {
+  if (register) {
+    return ''
+  }
+
+  return getOAuthErrorMessage(window.location.search)
 }
 
 export default function AuthPage({
@@ -25,7 +34,9 @@ export default function AuthPage({
   onAuthenticated,
 }: AuthPageProps) {
   const [errors, setErrors] = useState<FieldErrors>({})
-  const [generalError, setGeneralError] = useState('')
+  const [generalError, setGeneralError] = useState(
+    () => getInitialGeneralError(register),
+  )
   const [submitting, setSubmitting] = useState(false)
 
   async function submit(
