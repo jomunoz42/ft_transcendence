@@ -15,6 +15,8 @@ that is not here? Ask André, and the answer gets added.
 - [Why does `list_friends` leave out deleted accounts, but `are_friends` does not?](whys/database.md#why-does-list_friends-leave-out-deleted-accounts-but-are_friends-does-not)
 - [Why bigint ids, and not unsigned or UUID?](whys/database.md#why-bigint-ids-and-not-unsigned-or-uuid)
 - [Why are rules enforced by Postgres and not only in Python?](whys/database.md#why-are-rules-enforced-by-postgres-and-not-only-in-python)
+- [Why is the Top 10 rank check deferrable, but immediate by default?](whys/database.md#why-is-the-top-10-rank-check-deferrable-but-immediate-by-default)
+- [Why was there an unused-columns audit, and what did it drop?](whys/database.md#why-was-there-an-unused-columns-audit-and-what-did-it-drop)
 
 **Auth**
 - [Why Argon2 for passwords?](whys/auth.md#why-argon2-for-passwords)

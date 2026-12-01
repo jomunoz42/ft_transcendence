@@ -111,3 +111,23 @@ So two entries can swap ranks in place, keep their ids, and the code stays ORM.
   Routes catch `IntegrityError` at `flush()` to answer 409, and the tests turn
   each commit into a savepoint release, which never checks deferred
   constraints.
+
+## Why was there an unused-columns audit, and what did it drop?
+
+The first schema guessed at columns before any route existed. Once the routes
+were done, issue #16 checked every column: does some code write it, and does
+something read it? A column that fails both only costs space, ends up in the
+GDPR export, and makes readers think a feature exists.
+
+Dropped:
+- `profiles.is_online`, `profiles.last_seen_at` (PR #100): presence lives in
+  memory in the WebSocket layer, so these were always `false` and empty.
+- `users.is_verified`: no email verification exists, so it was always `false`.
+- `songs.metadata`: a raw copy of the Spotify track that nothing read. Keeping
+  third-party data nobody uses goes against GDPR data minimization.
+- `songs.updated_at`: no code changes a song after insert, so it always
+  equalled `created_at`.
+
+Kept on purpose: `updated_at` stays on the tables whose rows change (users,
+profiles, Top 10 entries, friendships, comments, reactions, avatars). The
+notifications use `friendships.updated_at` in their `event_key`.

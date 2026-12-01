@@ -188,7 +188,7 @@ erDiagram
 | `avatars` | Uploaded profile pictures, at most one per user | `user_id` (primary key), `data` (the image re-encoded to a 256x256 WebP, metadata removed), `updated_at`; without a row, `profiles.avatar_url` points at the default image |
 | `oauth_accounts` | Links a 42 account to a local user | primary key `(provider, provider_id)`, so one 42 account maps to one user; `user_id`; no 42 tokens are stored |
 
-Types: ids and foreign keys are `BIGINT`, text fields are `VARCHAR`, times are `TIMESTAMPTZ` (with time zone), flags are `BOOLEAN`, other numbers (`rank`, `failed_login_count`, `duration_ms`) are `INTEGER`, `songs.metadata` is `JSON`, and `avatars.data` is `BYTEA` (raw bytes).
+Types: ids and foreign keys are `BIGINT`, text fields are `VARCHAR`, times are `TIMESTAMPTZ` (with time zone), flags are `BOOLEAN`, other numbers (`rank`, `failed_login_count`, `duration_ms`) are `INTEGER`, and `avatars.data` is `BYTEA` (raw bytes).
 
 Deleting a user's row deletes their profile, sessions, Top 10, friendships, blocks, comments, reactions, received notifications, messages they sent or received, their avatar and their 42 login links (`ON DELETE CASCADE`). Ending a friendship keeps the messages. Notifications they caused for others stay, with `actor_id` cleared and the remaining notification text and source key anonymized. Account deletion from the app requires an emailed confirmation token and hard-deletes the user row. A song cannot be deleted while it is in someone's Top 10 (`ON DELETE RESTRICT`).
 
