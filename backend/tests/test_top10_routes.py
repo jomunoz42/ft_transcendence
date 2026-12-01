@@ -1,5 +1,6 @@
 """Top 10 route tests — CRUD, rank swap, visibility, and ownership."""
 
+import pytest
 from app.db.models import Profile, Song
 
 REGISTER = "/api/v1/auth/register"
@@ -240,9 +241,13 @@ def test_owner_always_sees_own_top10(client, session):
 # ── song_id path and response contract (#102) ───────────────────────
 
 
-def test_add_existing_catalog_song_by_song_id_preserves_identity(client, session):
+@pytest.mark.parametrize("provider,provider_id", [
+    ("spotify", "sp-catalog"),
+    ("manual", "manual-catalog"),
+])
+def test_add_existing_catalog_song_by_song_id_preserves_identity(client, session, provider, provider_id):
     uid = _register_and_login(client, ALICE)
-    song = Song(provider="spotify", provider_id="sp-catalog", title="Catalog", artist="Art")
+    song = Song(provider=provider, provider_id=provider_id, title="Catalog", artist="Art")
     session.add(song)
     session.flush()
     song_id = song.id
@@ -252,7 +257,8 @@ def test_add_existing_catalog_song_by_song_id_preserves_identity(client, session
     body = res.json()
     assert body["song_id"] == song_id
     assert body["song"]["id"] == song_id
-    assert body["song"]["provider_id"] == "sp-catalog"
+    assert body["song"]["provider_id"] == provider_id
+    assert body["song"]["provider"] == provider
 
 
 def test_get_top10_returns_authoritative_ids(client, session):

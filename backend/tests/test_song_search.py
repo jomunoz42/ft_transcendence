@@ -169,7 +169,7 @@ def test_response_is_explicit_and_search_never_calls_spotify_or_writes(session, 
     before = session.scalar(select(func.count()).select_from(Song))
     result = search(client, q="zebra")
     assert set(result["items"][0]) == {
-        "id", "title", "artist", "album", "provider", "cover_url", "duration_ms", "created_at",
+        "id", "title", "artist", "album", "provider", "provider_id", "cover_url", "duration_ms", "created_at",
     }
     assert session.scalar(select(func.count()).select_from(Song)) == before
 
@@ -185,7 +185,7 @@ def test_private_top10_song_is_searchable_without_exposing_its_owner(session, cl
     assert len(result["items"]) == 1
     assert result["items"][0]["id"] == catalog[0].id
     assert set(result["items"][0]) == {
-        "id", "title", "artist", "album", "provider", "cover_url", "duration_ms", "created_at",
+        "id", "title", "artist", "album", "provider", "provider_id", "cover_url", "duration_ms", "created_at",
     }
     payload = json.dumps(result)
     assert owner.email not in payload
