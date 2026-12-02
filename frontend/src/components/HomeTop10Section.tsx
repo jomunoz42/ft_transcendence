@@ -15,6 +15,7 @@ type Props = {
   removing: boolean
   adding: boolean
   message: string
+  actionError: string
   onToggleEditor: () => void
   onOpenPicker: () => void
   onClosePicker: () => void
@@ -38,6 +39,7 @@ export default function HomeTop10Section({
   removing,
   adding,
   message,
+  actionError,
   onToggleEditor,
   onOpenPicker,
   onClosePicker,
@@ -109,7 +111,12 @@ export default function HomeTop10Section({
     return (
       <>
         {entries.length < 10 && (
-          <button className="add-song" type="button" onClick={onOpenPicker}>
+          <button
+            className="add-song"
+            type="button"
+            disabled={loading || Boolean(error)}
+            onClick={onOpenPicker}
+          >
             ＋ <span>Add a song to your list</span>
           </button>
         )}
@@ -124,7 +131,12 @@ export default function HomeTop10Section({
     if (pickerOpen) action = onClosePicker
 
     return (
-      <button className="button button-outline" type="button" onClick={action}>
+      <button
+        className="button button-outline"
+        type="button"
+        disabled={adding}
+        onClick={action}
+      >
         {headerButtonLabel(editing, pickerOpen)}
       </button>
     )
@@ -135,6 +147,7 @@ export default function HomeTop10Section({
       <SectionHeading title="Your Top 10" action={headerAction()} />
       {content()}
       {actions()}
+      {actionError && <p className="social-state" role="alert">{actionError}</p>}
     </section>
   )
 }

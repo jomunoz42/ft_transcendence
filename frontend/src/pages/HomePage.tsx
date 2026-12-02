@@ -53,6 +53,7 @@ export default function HomePage({
   const [removingSong, setRemovingSong] = useState(false)
   const [addingSong, setAddingSong] = useState(false)
   const [top10Message, setTop10Message] = useState('')
+  const [top10ActionError, setTop10ActionError] = useState('')
   const [friendCount, setFriendCount] = useState<number | null>(null)
   const removeRequest = useRef<AbortController | null>(null)
 
@@ -82,7 +83,7 @@ export default function HomePage({
   useEffect(() => {
     const controller = new AbortController()
 
-    void loadProfile(controller.signal).then((loadedProfile) => {
+    void loadProfile(user.id, controller.signal).then((loadedProfile) => {
       if (!controller.signal.aborted) {
         setProfile(loadedProfile)
         setError('')
@@ -99,7 +100,7 @@ export default function HomePage({
   }, [user, notificationRevision])
 
   async function refreshProfile() {
-    setProfile(await loadProfile())
+    setProfile(await loadProfile(user.id))
   }
 
   useEffect(() => () => removeRequest.current?.abort(), [])
@@ -112,6 +113,7 @@ export default function HomePage({
 
     setDraft(createDraft(profile))
     setTop10Message('')
+    setTop10ActionError('')
     setPickerOpen(false)
     setEditingTop10(true)
   }
@@ -119,11 +121,13 @@ export default function HomePage({
   function openPicker() {
     setEditingTop10(false)
     setTop10Message('')
+    setTop10ActionError('')
     setPickerOpen(true)
   }
 
   function closePicker() {
     setTop10Message('')
+    setTop10ActionError('')
     setPickerOpen(false)
   }
 
@@ -137,16 +141,17 @@ export default function HomePage({
 
     setAddingSong(true)
     setTop10Message('')
+    setTop10ActionError('')
 
     try {
       await addTop10Entry(user.id, song, rank)
-      const refreshedProfile = await loadProfile()
+      const refreshedProfile = await loadProfile(user.id)
 
       setProfile(refreshedProfile)
       setPickerOpen(false)
       setTop10Message(`${song.title} was added to your Top 10.`)
     } catch (reason) {
-      setTop10Message(getErrorMessage(reason, 'Could not add this song.'))
+      setTop10ActionError(getErrorMessage(reason, 'Could not add this song.'))
     } finally {
       setAddingSong(false)
     }
@@ -161,19 +166,50 @@ export default function HomePage({
     removeRequest.current = controller
     setRemovingSong(true)
     setTop10Message('')
+    setTop10ActionError('')
 
     try {
       await removeTop10Entry(user.id, song.entryId, controller.signal)
-      const refreshedProfile = await loadProfile(controller.signal)
 
       if (!controller.signal.aborted) {
-        setProfile(refreshedProfile)
-        setDraft(createDraft(refreshedProfile))
+        const remainingDraft = draft.filter((entry) => {
+          return entry.entryId !== song.entryId
+        })
+
+        setDraft(remainingDraft)
+        setProfile((currentProfile) => {
+          if (!currentProfile) return currentProfile
+
+          const entries = currentProfile.top10_entries ?? []
+
+          return {
+            ...currentProfile,
+            top10_entries: entries.filter((entry) => {
+              return entry.id !== song.entryId
+            }),
+          }
+        })
         setTop10Message('Song removed from your Top 10.')
+      }
+
+      try {
+        const refreshedProfile = await loadProfile(user.id, controller.signal)
+
+        if (!controller.signal.aborted) {
+          setProfile(refreshedProfile)
+          setDraft(createDraft(refreshedProfile))
+        }
+      } catch (reason) {
+        if (!controller.signal.aborted) {
+          setTop10ActionError(getErrorMessage(
+            reason,
+            'Could not refresh your Top 10 after removing the song.',
+          ))
+        }
       }
     } catch (reason) {
       if (!controller.signal.aborted) {
-        setTop10Message(getErrorMessage(reason, 'Could not remove this song.'))
+        setTop10ActionError(getErrorMessage(reason, 'Could not remove this song.'))
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -195,6 +231,7 @@ export default function HomePage({
         removing={removingSong}
         adding={addingSong}
         message={top10Message}
+        actionError={top10ActionError}
         onToggleEditor={toggleTop10Editor}
         onOpenPicker={openPicker}
         onClosePicker={closePicker}
