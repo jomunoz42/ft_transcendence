@@ -145,12 +145,32 @@ export default function HomePage({
     setTop10ActionError('')
 
     try {
-      await addSpotifyTop10Entry(user.id, song, rank)
-      const refreshedProfile = await loadProfile(user.id)
+      const created = await addSpotifyTop10Entry(user.id, song, rank)
 
-      setProfile(refreshedProfile)
+      setProfile((currentProfile) => {
+        if (!currentProfile) return currentProfile
+
+        return {
+          ...currentProfile,
+          top10_entries: [
+            ...(currentProfile.top10_entries ?? []),
+            created,
+          ],
+        }
+      })
       setPickerOpen(false)
       setTop10Message(`${song.title} was added to your Top 10.`)
+
+      try {
+        const refreshedProfile = await loadProfile(user.id)
+
+        setProfile(refreshedProfile)
+      } catch (reason) {
+        setTop10ActionError(getErrorMessage(
+          reason,
+          'Could not refresh your Top 10 after adding the song.',
+        ))
+      }
     } catch (reason) {
       setTop10ActionError(getErrorMessage(reason, 'Could not add this song.'))
     } finally {
