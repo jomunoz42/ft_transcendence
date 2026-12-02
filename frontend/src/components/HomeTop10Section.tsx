@@ -2,8 +2,8 @@ import type { ProfileData } from '../lib/api.ts'
 import type { SpotifySong } from '../lib/top10Api.ts'
 import SectionHeading from './SectionHeading.tsx'
 import SongRows from './SongRows.tsx'
+import SpotifySongSearch from './SpotifySongSearch.tsx'
 import Top10Editor, { type SongDraft } from './Top10.tsx'
-import Top10SongPicker from './Top10SongPicker.tsx'
 
 type Props = {
   profile: ProfileData | null
@@ -48,7 +48,7 @@ export default function HomeTop10Section({
     if (pickerOpen) {
       return (
         <>
-          <Top10SongPicker adding={adding} onSelect={onSelectSong} />
+          <SpotifySongSearch adding={adding} onSelect={onSelectSong} />
           {message && <p className="social-state" role="status">{message}</p>}
         </>
       )

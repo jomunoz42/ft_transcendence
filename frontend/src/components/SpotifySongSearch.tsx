@@ -5,13 +5,14 @@ import {
   type FormEvent,
 } from 'react'
 
-import { getErrorMessage } from '../lib/api.ts'
+import { ApiError, getErrorMessage } from '../lib/api.ts'
 import { durationLabel } from '../lib/format.ts'
 import { searchSpotifySongs, type SpotifySong } from '../lib/top10Api.ts'
 
 type Props = {
-  adding: boolean
-  onSelect: (song: SpotifySong) => Promise<void>
+  adding?: boolean
+  onSelect?: (song: SpotifySong) => Promise<void>
+  onSessionExpired?: () => void
 }
 
 function SongCover({ song }: { song: SpotifySong }) {
@@ -26,24 +27,23 @@ function songDetails(song: SpotifySong) {
   return song.artist
 }
 
-function actionLabel(adding: boolean) {
-  if (adding) return 'Adding…'
-
-  return 'Add'
-}
-
 function searchLabel(searching: boolean) {
   if (searching) return 'Searching…'
 
   return 'Search'
 }
 
-export default function Top10SongPicker({ adding, onSelect }: Props) {
+export default function SpotifySongSearch({
+  adding = false,
+  onSelect,
+  onSessionExpired,
+}: Props) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SpotifySong[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
   const searchRequest = useRef<AbortController | null>(null)
+  const busy = searching || adding
 
   useEffect(() => () => searchRequest.current?.abort(), [])
 
@@ -69,15 +69,42 @@ export default function Top10SongPicker({ adding, onSelect }: Props) {
 
       if (!request.signal.aborted) setResults(songs)
     } catch (reason) {
-      if (!request.signal.aborted) {
-        setError(getErrorMessage(reason, 'Could not search Spotify.'))
+      if (request.signal.aborted) return
+
+      if (reason instanceof ApiError && reason.status === 401 && onSessionExpired) {
+        onSessionExpired()
+        return
       }
+
+      setError(getErrorMessage(reason, 'Could not search Spotify.'))
     } finally {
       if (!request.signal.aborted) {
         setSearching(false)
         searchRequest.current = null
       }
     }
+  }
+
+  function songAction(song: SpotifySong) {
+    const selectSong = onSelect
+
+    if (!selectSong) return null
+
+    let label = 'Add'
+
+    if (adding) label = 'Adding…'
+
+    return (
+      <button
+        className="button button-outline"
+        type="button"
+        disabled={adding}
+        aria-label={`Add ${song.title} by ${song.artist} to your Top 10`}
+        onClick={() => void selectSong(song)}
+      >
+        {label}
+      </button>
+    )
   }
 
   function resultList() {
@@ -95,38 +122,34 @@ export default function Top10SongPicker({ adding, onSelect }: Props) {
               <small>{songDetails(song)}</small>
             </span>
             <span className="duration">{durationLabel(song.duration_ms)}</span>
-            <button
-              className="button button-outline"
-              type="button"
-              disabled={adding}
-              aria-label={`Add ${song.title} by ${song.artist} to your Top 10`}
-              onClick={() => void onSelect(song)}
-            >
-              {actionLabel(adding)}
-            </button>
+            {songAction(song)}
           </li>
         ))}
       </ul>
     )
   }
 
+  let hint = 'Search Spotify by song or artist.'
+
+  if (onSelect) {
+    hint = 'Search Spotify and choose one song to add to the first available rank.'
+  }
+
   return (
-    <div className="top10-picker" aria-busy={searching || adding}>
-      <p className="top10-picker-hint">
-        Search Spotify and choose one song to add to the first available rank.
-      </p>
+    <div className="top10-picker" aria-busy={busy}>
+      <p className="top10-picker-hint">{hint}</p>
       <form className="top10-search-form" onSubmit={search}>
-        <label htmlFor="top10-song-search">Song or artist</label>
+        <label htmlFor="spotify-song-search">Song or artist</label>
         <div>
           <input
-            id="top10-song-search"
+            id="spotify-song-search"
             type="search"
             maxLength={200}
             value={query}
-            disabled={searching || adding}
+            disabled={busy}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <button className="button button-dark" disabled={searching || adding}>
+          <button className="button button-dark" disabled={busy}>
             {searchLabel(searching)}
           </button>
         </div>
