@@ -18,7 +18,14 @@ export function searchSpotifySongs(
   return api<SpotifySong[]>(`/api/v1/songs/search?${params}`, { signal })
 }
 
-export function addTop10Entry(
+export function loadTop10Entries(
+  userId: number,
+  signal?: AbortSignal,
+) {
+  return api<Top10Entry[]>(`/api/v1/profiles/${userId}/top10`, { signal })
+}
+
+export function addSpotifyTop10Entry(
   userId: number,
   song: SpotifySong,
   rank: number,
@@ -38,6 +45,29 @@ export function addTop10Entry(
       rank,
     }),
     signal,
+  })
+}
+
+export function addCatalogTop10Entry(
+  userId: number,
+  songId: number,
+  rank: number,
+  signal?: AbortSignal,
+) {
+  return api<Top10Entry>(`/api/v1/profiles/${userId}/top10`, {
+    method: 'POST',
+    body: JSON.stringify({ song_id: songId, rank }),
+    signal,
+  })
+}
+
+export function findSpotifyTop10Entry(
+  entries: Top10Entry[],
+  song: SpotifySong,
+) {
+  return entries.find((entry) => {
+    return entry.song?.provider === 'spotify' &&
+      entry.song.provider_id === song.provider_id
   })
 }
 

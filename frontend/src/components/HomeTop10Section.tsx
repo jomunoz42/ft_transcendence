@@ -20,6 +20,7 @@ type Props = {
   onOpenPicker: () => void
   onClosePicker: () => void
   onSelectSong: (song: SpotifySong) => Promise<void>
+  isSongSelected: (song: SpotifySong) => boolean
   onRemoveSong: (index: number) => void
 }
 
@@ -44,18 +45,24 @@ export default function HomeTop10Section({
   onOpenPicker,
   onClosePicker,
   onSelectSong,
+  isSongSelected,
   onRemoveSong,
 }: Props) {
   function searchAction(song: SpotifySong) {
     let label = 'Add'
+    let disabled = adding
 
     if (adding) label = 'Adding…'
+    if (isSongSelected(song)) {
+      label = 'In Top 10'
+      disabled = true
+    }
 
     return (
       <button
         className="button button-outline"
         type="button"
-        disabled={adding}
+        disabled={disabled}
         aria-label={`Add ${song.title} by ${song.artist} to your Top 10`}
         onClick={() => void onSelectSong(song)}
       >

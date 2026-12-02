@@ -13,7 +13,8 @@ import {
 } from '../lib/format.ts'
 import { loadProfile } from '../lib/profileApi.ts'
 import {
-  addTop10Entry,
+  addSpotifyTop10Entry,
+  findSpotifyTop10Entry,
   firstAvailableRank,
   removeTop10Entry,
   type SpotifySong,
@@ -144,7 +145,7 @@ export default function HomePage({
     setTop10ActionError('')
 
     try {
-      await addTop10Entry(user.id, song, rank)
+      await addSpotifyTop10Entry(user.id, song, rank)
       const refreshedProfile = await loadProfile(user.id)
 
       setProfile(refreshedProfile)
@@ -155,6 +156,12 @@ export default function HomePage({
     } finally {
       setAddingSong(false)
     }
+  }
+
+  function spotifySongInTop10(song: SpotifySong) {
+    const entries = profile?.top10_entries ?? []
+
+    return Boolean(findSpotifyTop10Entry(entries, song))
   }
 
   async function removeSong(index: number) {
@@ -236,6 +243,7 @@ export default function HomePage({
         onOpenPicker={openPicker}
         onClosePicker={closePicker}
         onSelectSong={addSong}
+        isSongSelected={spotifySongInTop10}
         onRemoveSong={removeSong}
       />
 

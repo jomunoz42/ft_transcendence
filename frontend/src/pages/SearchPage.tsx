@@ -1,19 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
-import SpotifySongSearch from '../components/SpotifySongSearch.tsx'
+import CatalogSearchForm, {
+  type SearchDraft,
+} from '../components/CatalogSearchForm.tsx'
+import CatalogSearchResults from '../components/CatalogSearchResults.tsx'
 import {
   ApiError,
   getErrorMessage,
-  type ProfileData,
   type Top10Entry,
   type User,
 } from '../lib/api.ts'
-import { loadProfile } from '../lib/profileApi.ts'
 import {
-  addTop10Entry,
+  initialSearch,
+  searchSongs,
+  type CatalogSong,
+  type SongSearch,
+  type SongSearchResponse,
+} from '../lib/searchApi.ts'
+import {
+  addCatalogTop10Entry,
   firstAvailableRank,
+  loadTop10Entries,
   removeTop10Entry,
-  type SpotifySong,
 } from '../lib/top10Api.ts'
 
 type Props = {
@@ -21,38 +29,81 @@ type Props = {
   onSessionExpired: () => void
 }
 
-function findEntry(
-  entries: Top10Entry[],
-  song: SpotifySong,
-) {
-  return entries.find((entry) => {
-    return entry.song?.provider_id === song.provider_id
-  })
+type SearchResult = {
+  search: SongSearch
+  data?: SongSearchResponse
+  error?: string
+}
+
+const emptyDraft: SearchDraft = {
+  q: '',
+  artist: '',
+  album: '',
+  provider: '',
+}
+
+function filterDescription(search: SongSearch) {
+  const filters: string[] = []
+
+  if (search.q) filters.push(`Text: ${search.q}`)
+  if (search.artist) filters.push(`Artist: ${search.artist}`)
+  if (search.album) filters.push(`Album: ${search.album}`)
+  if (search.provider) filters.push(`Provider: ${search.provider}`)
+  if (filters.length === 0) return 'None'
+
+  return filters.join(' · ')
+}
+
+function findCatalogEntry(entries: Top10Entry[], song: CatalogSong) {
+  return entries.find((entry) => entry.song_id === song.id)
+}
+
+function isSessionExpired(reason: unknown, onSessionExpired: () => void) {
+  if (reason instanceof ApiError && reason.status === 401) {
+    onSessionExpired()
+    return true
+  }
+
+  return false
 }
 
 export default function SearchPage({ user, onSessionExpired }: Props) {
-  const [profile, setProfile] = useState<ProfileData | null>(null)
-  const [loadingProfile, setLoadingProfile] = useState(true)
-  const [mutatingSong, setMutatingSong] = useState('')
-  const [message, setMessage] = useState('')
+  const [draft, setDraft] = useState<SearchDraft>(emptyDraft)
+  const [search, setSearch] = useState<SongSearch>(initialSearch)
+  const [result, setResult] = useState<SearchResult | null>(null)
+  const [entries, setEntries] = useState<Top10Entry[] | null>(null)
+  const [top10Error, setTop10Error] = useState('')
+  const [actionMessage, setActionMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [mutatingSongId, setMutatingSongId] = useState<number | null>(null)
   const actionRequest = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const request = new AbortController()
 
-    void loadProfile(user.id, request.signal).then((loadedProfile) => {
-      if (!request.signal.aborted) setProfile(loadedProfile)
+    void searchSongs(search, request.signal).then((data) => {
+      if (!request.signal.aborted) setResult({ search, data })
     }).catch((reason: unknown) => {
-      if (request.signal.aborted) return
+      if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
 
-      if (reason instanceof ApiError && reason.status === 401) {
-        onSessionExpired()
-        return
-      }
+      setResult({
+        search,
+        error: getErrorMessage(reason, 'Could not search songs.'),
+      })
+    })
 
-      setMessage(getErrorMessage(reason, 'Could not load your Top 10.'))
-    }).finally(() => {
-      if (!request.signal.aborted) setLoadingProfile(false)
+    return () => request.abort()
+  }, [search, onSessionExpired])
+
+  useEffect(() => {
+    const request = new AbortController()
+
+    void loadTop10Entries(user.id, request.signal).then((loadedEntries) => {
+      if (!request.signal.aborted) setEntries(loadedEntries)
+    }).catch((reason: unknown) => {
+      if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
+
+      setTop10Error(getErrorMessage(reason, 'Could not load your Top 10.'))
     })
 
     return () => request.abort()
@@ -60,88 +111,104 @@ export default function SearchPage({ user, onSessionExpired }: Props) {
 
   useEffect(() => () => actionRequest.current?.abort(), [])
 
-  function reportActionError(
-    reason: unknown,
-    request: AbortController,
-    fallback: string,
-  ) {
-    if (request.signal.aborted) return
+  async function refreshTop10(request: AbortController) {
+    try {
+      const loadedEntries = await loadTop10Entries(user.id, request.signal)
 
-    if (reason instanceof ApiError && reason.status === 401) {
-      onSessionExpired()
-      return
+      if (!request.signal.aborted) setEntries(loadedEntries)
+    } catch (reason) {
+      if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
+
+      setActionError(getErrorMessage(
+        reason,
+        'The Top 10 changed, but its latest state could not be refreshed.',
+      ))
     }
-
-    setMessage(getErrorMessage(reason, fallback))
   }
 
-  async function addSong(song: SpotifySong) {
-    const rank = firstAvailableRank(profile?.top10_entries)
+  function reportActionError(reason: unknown, request: AbortController, fallback: string) {
+    if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
 
-    if (rank === null || mutatingSong) return
+    setActionError(getErrorMessage(reason, fallback))
+  }
+
+  async function addSong(song: CatalogSong) {
+    const rank = firstAvailableRank(entries ?? [])
+
+    if (entries === null || rank === null || mutatingSongId !== null) return
 
     const request = new AbortController()
 
     actionRequest.current = request
-    setMutatingSong(song.provider_id)
-    setMessage('')
+    setMutatingSongId(song.id)
+    setActionMessage('')
+    setActionError('')
 
     try {
-      await addTop10Entry(user.id, song, rank, request.signal)
-      const refreshedProfile = await loadProfile(user.id, request.signal)
+      const created = await addCatalogTop10Entry(
+        user.id,
+        song.id,
+        rank,
+        request.signal,
+      )
 
       if (!request.signal.aborted) {
-        setProfile(refreshedProfile)
-        setMessage(`${song.title} was added to your Top 10.`)
+        setEntries((current) => [...(current ?? []), created])
+        setActionMessage(`${song.title} was added to your Top 10.`)
       }
+      await refreshTop10(request)
     } catch (reason) {
       reportActionError(reason, request, 'Could not add this song.')
     } finally {
       if (!request.signal.aborted) {
         actionRequest.current = null
-        setMutatingSong('')
+        setMutatingSongId(null)
       }
     }
   }
 
-  async function removeSong(song: SpotifySong, entry: Top10Entry) {
-    if (mutatingSong) return
+  async function removeSong(song: CatalogSong, entry: Top10Entry) {
+    if (mutatingSongId !== null) return
 
     const request = new AbortController()
 
     actionRequest.current = request
-    setMutatingSong(song.provider_id)
-    setMessage('')
+    setMutatingSongId(song.id)
+    setActionMessage('')
+    setActionError('')
 
     try {
       await removeTop10Entry(user.id, entry.id, request.signal)
-      const refreshedProfile = await loadProfile(user.id, request.signal)
 
       if (!request.signal.aborted) {
-        setProfile(refreshedProfile)
-        setMessage(`${song.title} was removed from your Top 10.`)
+        setEntries((current) => {
+          if (!current) return current
+
+          return current.filter((item) => item.id !== entry.id)
+        })
+        setActionMessage(`${song.title} was removed from your Top 10.`)
       }
+      await refreshTop10(request)
     } catch (reason) {
       reportActionError(reason, request, 'Could not remove this song.')
     } finally {
       if (!request.signal.aborted) {
         actionRequest.current = null
-        setMutatingSong('')
+        setMutatingSongId(null)
       }
     }
   }
 
-  function songAction(song: SpotifySong) {
-    if (loadingProfile || !profile) return null
+  function songAction(song: CatalogSong) {
+    if (entries === null || top10Error) return null
 
-    const entries = profile.top10_entries ?? []
-    const entry = findEntry(entries, song)
-    const disabled = Boolean(mutatingSong)
+    const entry = findCatalogEntry(entries, song)
+    const disabled = mutatingSongId !== null
 
     if (entry) {
       let label = 'Remove from Top 10'
 
-      if (mutatingSong === song.provider_id) label = 'Removing…'
+      if (mutatingSongId === song.id) label = 'Removing…'
 
       return (
         <button
@@ -159,7 +226,7 @@ export default function SearchPage({ user, onSessionExpired }: Props) {
 
     let label = 'Add to Top 10'
 
-    if (mutatingSong === song.provider_id) label = 'Adding…'
+    if (mutatingSongId === song.id) label = 'Adding…'
 
     return (
       <button
@@ -173,16 +240,60 @@ export default function SearchPage({ user, onSessionExpired }: Props) {
     )
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSearch((current) => ({
+      ...current,
+      page: 1,
+      q: draft.q.trim(),
+      artist: draft.artist.trim(),
+      album: draft.album.trim(),
+      provider: draft.provider.trim(),
+    }))
+  }
+
+  function reset() {
+    setDraft(emptyDraft)
+    setSearch({ ...initialSearch })
+  }
+
+  function changeDraft(field: keyof SearchDraft, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }))
+  }
+
+  function changeSearch(changes: Partial<SongSearch>) {
+    setSearch((current) => ({ ...current, ...changes }))
+  }
+
+  let currentResult: SearchResult | null = null
+
+  if (result?.search === search) currentResult = result
+
   return (
     <section className="card search-page" aria-labelledby="song-search-title">
       <h2 id="song-search-title">Search songs</h2>
-      <SpotifySongSearch
-        busy={Boolean(mutatingSong)}
-        hint="Search Spotify and manage your Top 10."
-        renderAction={songAction}
-        onSessionExpired={onSessionExpired}
+      <p className="search-description">Explore songs saved in the MyPlaylist catalog.</p>
+      <CatalogSearchForm
+        draft={draft}
+        search={search}
+        onDraftChange={changeDraft}
+        onSearchChange={changeSearch}
+        onSubmit={submit}
+        onReset={reset}
       />
-      {message && <p className="social-state" role="status">{message}</p>}
+      <CatalogSearchResults
+        data={currentResult?.data}
+        error={currentResult?.error}
+        loading={currentResult === null}
+        search={search}
+        appliedFilters={filterDescription(search)}
+        renderAction={songAction}
+        onRetry={() => setSearch({ ...search })}
+        onPageChange={(page) => changeSearch({ page })}
+      />
+      {top10Error && <p className="social-state" role="alert">{top10Error}</p>}
+      {actionMessage && <p className="social-state" role="status">{actionMessage}</p>}
+      {actionError && <p className="social-state" role="alert">{actionError}</p>}
     </section>
   )
 }

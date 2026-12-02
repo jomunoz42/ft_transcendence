@@ -4,6 +4,7 @@ export type SongSearch = {
   q: string
   artist: string
   album: string
+  provider: string
   sort: 'title' | 'artist' | 'created_at'
   order: 'asc' | 'desc'
   page: number
@@ -16,7 +17,7 @@ export type CatalogSong = {
   artist: string
   album: string | null
   provider: string
-  provider_id?: string
+  provider_id: string
   cover_url: string | null
   duration_ms: number | null
   created_at: string
@@ -31,7 +32,7 @@ export type SongSearchResponse = {
 }
 
 export const initialSearch: SongSearch = {
-  q: '', artist: '', album: '',
+  q: '', artist: '', album: '', provider: '',
   sort: 'title', order: 'asc', page: 1, page_size: 20,
 }
 
