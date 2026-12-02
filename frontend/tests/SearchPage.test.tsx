@@ -140,6 +140,22 @@ describe('advanced catalog search', () => {
     expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull()
   })
 
+  it('handles a page emptied by a catalog change and allows returning', async () => {
+    mockServer((params) => {
+      if (Number(params.get('page')) === 1) return multiPage(params)
+
+      return json(result({ items: [], page: 2 }))
+    })
+    const browser = userEvent.setup()
+
+    renderSearch()
+    await screen.findByText('Page 1 of 2')
+    await browser.click(button('Next'))
+    await screen.findByText(/This page is empty/)
+    expect(button('Previous').disabled).toBe(false)
+    expect(button('Next').disabled).toBe(true)
+  })
+
   it('renders errors and retries without claiming empty results', async () => {
     let failing = true
 
@@ -157,6 +173,20 @@ describe('advanced catalog search', () => {
     failing = false
     await browser.click(button('Retry'))
     await screen.findByText('1 song found')
+  })
+
+  it('shows backend validation errors', async () => {
+    mockServer(() => json({
+      detail: [{
+        loc: ['query', 'q'],
+        msg: 'String should have at most 200 characters',
+      }],
+    }, 422))
+
+    renderSearch()
+
+    expect((await screen.findByRole('alert')).textContent)
+      .toContain('q: String should have at most 200 characters')
   })
 
   it('hands expired sessions back to the app', async () => {
