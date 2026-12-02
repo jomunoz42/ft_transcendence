@@ -11,6 +11,7 @@ export function song(id: number, title = `Song ${id}`): CatalogSong {
     artist: 'Test Artist',
     album: null,
     provider: 'manual',
+    provider_id: `manual-${id}`,
     duration_ms: null,
     cover_url: null,
     created_at: '2024-01-01T00:00:00Z',
