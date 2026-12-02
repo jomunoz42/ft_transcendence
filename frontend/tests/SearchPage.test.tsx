@@ -50,7 +50,11 @@ function mockSearchServer(
     const url = new URL(String(input), 'http://localhost')
 
     if (url.pathname === '/api/v1/profiles/me') {
-      return json({ display_name: 'Listener', top10_entries: entries })
+      return json({ display_name: 'Listener' })
+    }
+
+    if (url.pathname === '/api/v1/profiles/1/top10' && !init?.method) {
+      return json(entries)
     }
 
     if (url.pathname === '/api/v1/songs/search') {
@@ -154,8 +158,11 @@ describe('Spotify song search', () => {
       name: 'Remove from Top 10',
     })).toBeTruthy()
 
-    const addCall = fetch.mock.calls.find(([input]) => {
-      return String(input).endsWith('/api/v1/profiles/1/top10')
+    const addCall = fetch.mock.calls.find(([input, init]) => {
+      return (
+        String(input).endsWith('/api/v1/profiles/1/top10') &&
+        init?.method === 'POST'
+      )
     })
     const body = JSON.parse(String(addCall?.[1]?.body))
 

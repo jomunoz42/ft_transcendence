@@ -40,7 +40,7 @@ export default function SearchPage({ user, onSessionExpired }: Props) {
   useEffect(() => {
     const request = new AbortController()
 
-    void loadProfile(request.signal).then((loadedProfile) => {
+    void loadProfile(user.id, request.signal).then((loadedProfile) => {
       if (!request.signal.aborted) setProfile(loadedProfile)
     }).catch((reason: unknown) => {
       if (request.signal.aborted) return
@@ -56,7 +56,7 @@ export default function SearchPage({ user, onSessionExpired }: Props) {
     })
 
     return () => request.abort()
-  }, [onSessionExpired])
+  }, [onSessionExpired, user.id])
 
   useEffect(() => () => actionRequest.current?.abort(), [])
 
@@ -88,7 +88,7 @@ export default function SearchPage({ user, onSessionExpired }: Props) {
 
     try {
       await addTop10Entry(user.id, song, rank, request.signal)
-      const refreshedProfile = await loadProfile(request.signal)
+      const refreshedProfile = await loadProfile(user.id, request.signal)
 
       if (!request.signal.aborted) {
         setProfile(refreshedProfile)
@@ -115,7 +115,7 @@ export default function SearchPage({ user, onSessionExpired }: Props) {
 
     try {
       await removeTop10Entry(user.id, entry.id, request.signal)
-      const refreshedProfile = await loadProfile(request.signal)
+      const refreshedProfile = await loadProfile(user.id, request.signal)
 
       if (!request.signal.aborted) {
         setProfile(refreshedProfile)
