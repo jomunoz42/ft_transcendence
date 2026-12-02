@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from 'react'
 
 import { ApiError, getErrorMessage } from '../lib/api.ts'
@@ -10,8 +11,9 @@ import { durationLabel } from '../lib/format.ts'
 import { searchSpotifySongs, type SpotifySong } from '../lib/top10Api.ts'
 
 type Props = {
-  adding?: boolean
-  onSelect?: (song: SpotifySong) => Promise<void>
+  busy?: boolean
+  hint: string
+  renderAction?: (song: SpotifySong) => ReactNode
   onSessionExpired?: () => void
 }
 
@@ -34,8 +36,9 @@ function searchLabel(searching: boolean) {
 }
 
 export default function SpotifySongSearch({
-  adding = false,
-  onSelect,
+  busy = false,
+  hint,
+  renderAction,
   onSessionExpired,
 }: Props) {
   const [query, setQuery] = useState('')
@@ -43,7 +46,7 @@ export default function SpotifySongSearch({
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
   const searchRequest = useRef<AbortController | null>(null)
-  const busy = searching || adding
+  const searchDisabled = searching || busy
 
   useEffect(() => () => searchRequest.current?.abort(), [])
 
@@ -85,28 +88,6 @@ export default function SpotifySongSearch({
     }
   }
 
-  function songAction(song: SpotifySong) {
-    const selectSong = onSelect
-
-    if (!selectSong) return null
-
-    let label = 'Add'
-
-    if (adding) label = 'Adding…'
-
-    return (
-      <button
-        className="button button-outline"
-        type="button"
-        disabled={adding}
-        aria-label={`Add ${song.title} by ${song.artist} to your Top 10`}
-        onClick={() => void selectSong(song)}
-      >
-        {label}
-      </button>
-    )
-  }
-
   function resultList() {
     if (searching) return <p className="social-state" role="status">Searching Spotify…</p>
     if (results === null) return null
@@ -122,21 +103,15 @@ export default function SpotifySongSearch({
               <small>{songDetails(song)}</small>
             </span>
             <span className="duration">{durationLabel(song.duration_ms)}</span>
-            {songAction(song)}
+            {renderAction && renderAction(song)}
           </li>
         ))}
       </ul>
     )
   }
 
-  let hint = 'Search Spotify by song or artist.'
-
-  if (onSelect) {
-    hint = 'Search Spotify and choose one song to add to the first available rank.'
-  }
-
   return (
-    <div className="top10-picker" aria-busy={busy}>
+    <div className="top10-picker" aria-busy={searchDisabled}>
       <p className="top10-picker-hint">{hint}</p>
       <form className="top10-search-form" onSubmit={search}>
         <label htmlFor="spotify-song-search">Song or artist</label>
@@ -146,10 +121,10 @@ export default function SpotifySongSearch({
             type="search"
             maxLength={200}
             value={query}
-            disabled={busy}
+            disabled={searchDisabled}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <button className="button button-dark" disabled={busy}>
+          <button className="button button-dark" disabled={searchDisabled}>
             {searchLabel(searching)}
           </button>
         </div>

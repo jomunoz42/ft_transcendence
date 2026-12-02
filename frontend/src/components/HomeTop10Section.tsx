@@ -44,11 +44,33 @@ export default function HomeTop10Section({
   onSelectSong,
   onRemoveSong,
 }: Props) {
+  function searchAction(song: SpotifySong) {
+    let label = 'Add'
+
+    if (adding) label = 'Adding…'
+
+    return (
+      <button
+        className="button button-outline"
+        type="button"
+        disabled={adding}
+        aria-label={`Add ${song.title} by ${song.artist} to your Top 10`}
+        onClick={() => void onSelectSong(song)}
+      >
+        {label}
+      </button>
+    )
+  }
+
   function content() {
     if (pickerOpen) {
       return (
         <>
-          <SpotifySongSearch adding={adding} onSelect={onSelectSong} />
+          <SpotifySongSearch
+            busy={adding}
+            hint="Search Spotify and choose one song to add to the first available rank."
+            renderAction={searchAction}
+          />
           {message && <p className="social-state" role="status">{message}</p>}
         </>
       )
