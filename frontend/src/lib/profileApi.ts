@@ -7,6 +7,7 @@ function needsSongDetails(entry: Top10Entry) {
 
 function songDetails(song: CatalogSong): Song {
   return {
+    provider_id: song.provider_id,
     title: song.title,
     artist: song.artist,
     album: song.album,

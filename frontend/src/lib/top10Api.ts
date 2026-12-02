@@ -22,6 +22,7 @@ export function addTop10Entry(
   userId: number,
   song: SpotifySong,
   rank: number,
+  signal?: AbortSignal,
 ) {
   return api<Top10Entry>(`/api/v1/profiles/${userId}/top10`, {
     method: 'POST',
@@ -36,6 +37,7 @@ export function addTop10Entry(
       },
       rank,
     }),
+    signal,
   })
 }
 

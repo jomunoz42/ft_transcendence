@@ -4,6 +4,7 @@ export type User = {
 }
 
 export type Song = {
+  provider_id?: string
   title?: string
   artist?: string
   album?: string | null
