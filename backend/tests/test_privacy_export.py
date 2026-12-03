@@ -89,7 +89,7 @@ def test_empty_export_is_readable_versioned_and_delivered_to_account_email(sessi
     assert response.content.endswith(b"\n")
     assert b"\n  \"account\"" in response.content
     exported = json.loads(response.content)
-    assert exported["format_version"] == 6
+    assert exported["format_version"] == 7
     assert exported["exported_at"]
     assert exported["account"]["email"] == "alice@privacy.test"
     assert set(exported["account"]) == {
@@ -100,7 +100,7 @@ def test_empty_export_is_readable_versioned_and_delivered_to_account_email(sessi
     assert exported["profile"]["avatar_url"] == "/api/v1/avatars/default"
     assert exported["avatar"] is None
     assert exported["deletion_request"] is None
-    for section in ("top10", "friendships", "blocks", "authored_comments", "reactions", "received_notifications", "messages", "oauth_accounts"):
+    for section in ("top10", "friendships", "blocks", "authored_comments", "reactions", "received_notifications", "messages", "api_keys", "oauth_accounts"):
         assert exported[section] == []
     assert mailer.recipients == ["alice@privacy.test"]
 

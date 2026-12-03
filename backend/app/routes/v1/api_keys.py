@@ -1,6 +1,6 @@
 """API key management — session-authenticated users create, list and revoke their keys."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -12,42 +12,36 @@ from app.db.models import User
 router = APIRouter()
 
 
+def _api_key(k) -> dict:
+    return {"id": k.id, "label": k.label, "created_at": k.created_at, "last_used_at": k.last_used_at, "revoked_at": k.revoked_at}
+
+
 class ApiKeyCreate(BaseModel):
     label: str = Field(min_length=1, max_length=100)
 
     @field_validator("label")
     @classmethod
-    def reject_nul(cls, value: str) -> str:
+    def clean_label(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Label must not be blank")
         if "\x00" in value:
             raise ValueError("NUL bytes are not allowed")
         return value
 
 
 @router.post("")
-def create_key(body: ApiKeyCreate, current_user: User = Depends(current_user), session: Session = Depends(get_session)):
+def create_key(body: ApiKeyCreate, response: Response, current_user: User = Depends(current_user), session: Session = Depends(get_session)):
     api_key, raw_key = create_api_key(session, current_user.id, body.label)
     session.commit()
-    return {
-        "id": api_key.id,
-        "label": api_key.label,
-        "key": raw_key,
-        "created_at": api_key.created_at,
-    }
+    response.headers["Cache-Control"] = "no-store"
+    return _api_key(api_key) | {"key": raw_key}
 
 
 @router.get("")
 def list_keys(current_user: User = Depends(current_user), session: Session = Depends(get_session)):
     keys = list_api_keys(session, current_user.id)
-    return [
-        {
-            "id": k.id,
-            "label": k.label,
-            "created_at": k.created_at,
-            "last_used_at": k.last_used_at,
-            "revoked_at": k.revoked_at,
-        }
-        for k in keys
-    ]
+    return [_api_key(k) for k in keys]
 
 
 @router.delete("/{key_id}")

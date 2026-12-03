@@ -1,46 +1,144 @@
 """Public API endpoints — authenticated via API key, rate-limited."""
 
-from datetime import datetime
-from typing import Annotated, Literal
+import copy
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.auth.api_key import api_key_user
 from app.auth.rate_limit import rate_limit
 from app.crud.comment import can_interact
 from app.crud.friendship import is_blocked
-from app.crud.profile import read_profile, read_profiles
+from app.crud.profile import read_profile
 from app.crud.song import search_songs
 from app.crud.top10 import Top10Add, Top10Update, create_top10, read_top10s, update_top10, delete_top10
 from app.crud.user import read_user
-from app.db import get_session
-from app.db.models import User
+from app.db import get_session, _profile
+from app.db.models import Profile, User
+from app.routes.v1.search import SongSearchParams, SongSearchResponse
+from app.routes.v1.top10s import Top10EntryResponse
 from app import errors
 
+
+class ProfileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    display_name: str
+    avatar_url: str
+    bio: str | None
+    is_top10_public: bool
+
+
+class ProfileListResponse(BaseModel):
+    items: list[ProfileResponse]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
+ERROR_401 = {"description": "Missing or invalid API key"}
+ERROR_403 = {"description": "Forbidden"}
+ERROR_404 = {"description": "Not found"}
+
 router = APIRouter(dependencies=[Depends(rate_limit)], tags=["Public API"])
+
+TAG = "Public API"
+
+# --- Documentation (no auth/rate-limit required) ---
+
+docs_router = APIRouter()
+
+
+@docs_router.get("/docs", include_in_schema=False)
+def public_docs():
+    return get_swagger_ui_html(openapi_url="openapi.json", title="Public API docs")
+
+
+@docs_router.get("/redoc", include_in_schema=False)
+def public_redoc():
+    return get_redoc_html(openapi_url="openapi.json", title="Public API docs")
+
+
+def _collect_refs(obj, refs: set):
+    """Walk a JSON-like object and collect all $ref schema names."""
+    if isinstance(obj, dict):
+        if "$ref" in obj:
+            refs.add(obj["$ref"].split("/")[-1])
+        for v in obj.values():
+            _collect_refs(v, refs)
+    elif isinstance(obj, list):
+        for v in obj:
+            _collect_refs(v, refs)
+
+
+@docs_router.get("/openapi.json", include_in_schema=False)
+def public_openapi(request: Request):
+    full = copy.deepcopy(request.app.openapi())
+    full["info"]["title"] = "Public API"
+    full["paths"] = {
+        path: ops for path, ops in full["paths"].items()
+        if any(TAG in op.get("tags", []) for op in ops.values())
+    }
+    full["tags"] = [t for t in full.get("tags", []) if t["name"] == TAG]
+    # Keep only schemas referenced by public paths
+    all_schemas = full.get("components", {}).get("schemas", {})
+    needed: set[str] = set()
+    _collect_refs(full["paths"], needed)
+    # Also collect schemas referenced by other needed schemas (transitive)
+    changed = True
+    while changed:
+        changed = False
+        for name in list(needed):
+            if name in all_schemas:
+                before = len(needed)
+                _collect_refs(all_schemas[name], needed)
+                changed = changed or len(needed) > before
+    hidden = {"HTTPValidationError", "ValidationError"}
+    if all_schemas:
+        full["components"]["schemas"] = {k: v for k, v in all_schemas.items() if k in needed and k not in hidden}
+    # Drop the auto-generated 422 responses
+    for ops in full["paths"].values():
+        for op in ops.values():
+            if isinstance(op, dict):
+                op.get("responses", {}).pop("422", None)
+    return JSONResponse(full)
 
 
 # --- Profiles ---
 
-@router.get("/profiles")
-def list_profiles(session: Session = Depends(get_session), user: User = Depends(api_key_user)):
-    profiles = read_profiles(session)
-    return [
-        {
-            "id": p.id,
-            "user_id": p.user_id,
-            "display_name": p.display_name,
-            "avatar_url": p.avatar_url,
-            "bio": p.bio,
-            "is_top10_public": p.is_top10_public,
-        }
-        for p in profiles
-    ]
+@router.get("/profiles", response_model=ProfileListResponse, responses={401: ERROR_401})
+def list_profiles(
+    page: int = Query(default=1, ge=1, le=10_000),
+    page_size: int = Query(default=20, ge=1, le=100),
+    session: Session = Depends(get_session),
+    user: User = Depends(api_key_user),
+):
+    query = session.query(Profile).join(User).filter(User.deleted_at.is_(None))
+    total = query.count()
+    profiles = query.order_by(Profile.id).offset((page - 1) * page_size).limit(page_size).all()
+    return {
+        "items": [_profile(p) for p in profiles],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "total_pages": (total + page_size - 1) // page_size,
+    }
 
 
-@router.get("/profiles/{user_id}")
+@router.get("/profiles/me", response_model=ProfileResponse, responses={401: ERROR_401})
+def get_my_profile(session: Session = Depends(get_session), user: User = Depends(api_key_user)):
+    profile = read_profile(profile_id=user.profile.id, session=session)
+    return _profile(profile)
+
+
+@router.get("/profiles/{user_id}", response_model=ProfileResponse, responses={401: ERROR_401, 404: ERROR_404})
 def get_profile(user_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     target = read_user(user_id=user_id, session=session)
     if not target:
@@ -50,59 +148,12 @@ def get_profile(user_id: int, session: Session = Depends(get_session), user: Use
     profile = read_profile(profile_id=target.profile.id, session=session)
     if not profile:
         raise errors.HTTP_404_PROFILE_NOT_FOUND
-    return {
-        "id": profile.id,
-        "user_id": profile.user_id,
-        "display_name": profile.display_name,
-        "avatar_url": profile.avatar_url,
-        "bio": profile.bio,
-        "is_top10_public": profile.is_top10_public,
-    }
+    return _profile(profile)
 
 
 # --- Song Search ---
 
-class SongSearchParams(BaseModel):
-    q: str = Field(default="", max_length=200)
-    artist: str = Field(default="", max_length=200)
-    album: str = Field(default="", max_length=200)
-    provider: str = Field(default="", max_length=50)
-    sort: Literal["title", "artist", "created_at"] = "title"
-    order: Literal["asc", "desc"] = "asc"
-    page: int = Field(default=1, ge=1, le=10_000)
-    page_size: int = Field(default=20, ge=1, le=100)
-
-    @field_validator("q", "artist", "album", "provider")
-    @classmethod
-    def reject_nul(cls, value: str) -> str:
-        if "\x00" in value:
-            raise ValueError("NUL bytes are not allowed in search parameters")
-        return value
-
-
-class SongResult(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    title: str
-    artist: str
-    album: str | None
-    provider: str
-    provider_id: str
-    cover_url: str | None
-    duration_ms: int | None
-    created_at: datetime
-
-
-class SongSearchResponse(BaseModel):
-    items: list[SongResult]
-    page: int
-    page_size: int
-    total: int
-    total_pages: int
-
-
-@router.get("/search/songs", response_model=SongSearchResponse)
+@router.get("/search/songs", response_model=SongSearchResponse, responses={401: ERROR_401})
 def search_song_catalog(params: Annotated[SongSearchParams, Query()],
                         session: Session = Depends(get_session),
                         user: User = Depends(api_key_user)):
@@ -112,9 +163,39 @@ def search_song_catalog(params: Annotated[SongSearchParams, Query()],
     return search_songs(session, **values)
 
 
-# --- Top 10 ---
+# --- Top 10 (own) ---
 
-@router.get("/profiles/{user_id}/top10")
+@router.get("/profiles/me/top10", response_model=list[Top10EntryResponse], responses={401: ERROR_401})
+def get_my_top10(session: Session = Depends(get_session), user: User = Depends(api_key_user)):
+    return read_top10s(user_id=user.id, session=session)
+
+
+@router.post("/profiles/me/top10", response_model=Top10EntryResponse, responses={401: ERROR_401})
+def add_top10(req: Top10Add, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
+    entry = create_top10(user_id=user.id, data=req, session=session)
+    session.commit()
+    session.refresh(entry)
+    return entry
+
+
+@router.put("/profiles/me/top10/{top10_id}", response_model=Top10EntryResponse, responses={401: ERROR_401})
+def edit_top10(top10_id: int, req: Top10Update, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
+    entry = update_top10(user_id=user.id, top10_id=top10_id, data=req, session=session)
+    session.commit()
+    session.refresh(entry)
+    return entry
+
+
+@router.delete("/profiles/me/top10/{top10_id}", responses={401: ERROR_401})
+def remove_top10(top10_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
+    delete_top10(user_id=user.id, top10_id=top10_id, session=session)
+    session.commit()
+    return None
+
+
+# --- Top 10 (others) ---
+
+@router.get("/profiles/{user_id}/top10", response_model=list[Top10EntryResponse], responses={401: ERROR_401, 403: ERROR_403, 404: ERROR_404})
 def get_top10(user_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     target = read_user(user_id=user_id, session=session)
     if not target:
@@ -123,32 +204,3 @@ def get_top10(user_id: int, session: Session = Depends(get_session), user: User 
         raise errors.HTTP_403_FORBIDDEN
     entries = read_top10s(user_id=user_id, session=session)
     return entries
-
-
-@router.post("/profiles/{user_id}/top10")
-def add_top10(user_id: int, req: Top10Add, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
-    if user_id != user.id:
-        raise errors.HTTP_403_FORBIDDEN
-    entry = create_top10(user_id=user.id, data=req, session=session)
-    session.commit()
-    session.refresh(entry)
-    return entry
-
-
-@router.put("/profiles/{user_id}/top10/{top10_id}")
-def edit_top10(user_id: int, top10_id: int, req: Top10Update, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
-    if user_id != user.id:
-        raise errors.HTTP_403_FORBIDDEN
-    entry = update_top10(user_id=user.id, top10_id=top10_id, data=req, session=session)
-    session.commit()
-    session.refresh(entry)
-    return entry
-
-
-@router.delete("/profiles/{user_id}/top10/{top10_id}")
-def remove_top10(user_id: int, top10_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
-    if user_id != user.id:
-        raise errors.HTTP_403_FORBIDDEN
-    delete_top10(user_id=user.id, top10_id=top10_id, session=session)
-    session.commit()
-    return None

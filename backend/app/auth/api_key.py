@@ -1,6 +1,7 @@
 """API key authentication: resolve a Bearer token to a User."""
 
-from fastapi import Depends, Header
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -9,15 +10,17 @@ from app.db import get_session
 from app.db.models import ApiKey, User
 from app import errors
 
+_bearer = HTTPBearer(auto_error=False)
+
 
 def api_key_user(
     session: Session = Depends(get_session),
-    authorization: str | None = Header(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> User:
     """The user this API key belongs to; 401 if missing, unknown, or revoked."""
-    if not authorization or not authorization.startswith("Bearer "):
+    if credentials is None:
         raise errors.HTTP_401_UNAUTHORIZED
-    raw_key = authorization[7:]
+    raw_key = credentials.credentials
     if not raw_key:
         raise errors.HTTP_401_UNAUTHORIZED
     api_key = session.scalar(

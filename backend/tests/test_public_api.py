@@ -33,14 +33,6 @@ def alice_key(alice):
     return alice, key, me["id"]
 
 
-@pytest.fixture
-def bob(client):
-    b = browser()
-    b.post(f"{API}/auth/register", json=BOB)
-    b.post(f"{API}/auth/login", json={"email": BOB["email"], "password": BOB["password"]})
-    return b
-
-
 # --- Key Management (session-auth) ---
 
 def test_create_api_key(alice):
@@ -117,10 +109,12 @@ def test_list_profiles(alice_key):
     _, key, _ = alice_key
     res = browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {key}"})
     assert res.status_code == 200
-    profiles = res.json()
-    assert isinstance(profiles, list)
-    assert len(profiles) >= 1
-    assert "display_name" in profiles[0]
+    body = res.json()
+    assert "items" in body
+    assert "total" in body
+    assert "page" in body
+    assert len(body["items"]) >= 1
+    assert "display_name" in body["items"][0]
 
 
 # --- GET /profiles/{user_id} ---
@@ -158,35 +152,27 @@ def test_top10_full_crud(alice_key):
 
     # POST — add entry
     song = {"provider_id": "pub-api-test-1", "title": "Test Song", "artist": "Test Artist"}
-    res = b.post(f"{PUBLIC}/profiles/{user_id}/top10", json={"song": song, "rank": 1}, headers=headers)
+    res = b.post(f"{PUBLIC}/profiles/me/top10", json={"song": song, "rank": 1}, headers=headers)
     assert res.status_code == 200
     entry_id = res.json()["id"]
 
-    # GET — read back
-    res = b.get(f"{PUBLIC}/profiles/{user_id}/top10", headers=headers)
+    # GET — read back via /me/top10
+    res = b.get(f"{PUBLIC}/profiles/me/top10", headers=headers)
     assert res.status_code == 200
     assert len(res.json()) == 1
 
     # PUT — change rank
-    res = b.put(f"{PUBLIC}/profiles/{user_id}/top10/{entry_id}", json={"rank": 5}, headers=headers)
+    res = b.put(f"{PUBLIC}/profiles/me/top10/{entry_id}", json={"rank": 5}, headers=headers)
     assert res.status_code == 200
 
     # DELETE — remove
-    res = b.delete(f"{PUBLIC}/profiles/{user_id}/top10/{entry_id}", headers=headers)
+    res = b.delete(f"{PUBLIC}/profiles/me/top10/{entry_id}", headers=headers)
     assert res.status_code == 200
 
     # Confirm empty
-    res = b.get(f"{PUBLIC}/profiles/{user_id}/top10", headers=headers)
+    res = b.get(f"{PUBLIC}/profiles/me/top10", headers=headers)
     assert res.status_code == 200
     assert len(res.json()) == 0
-
-
-def test_cannot_modify_another_users_top10(alice_key):
-    _, key, _ = alice_key
-    headers = {"Authorization": f"Bearer {key}"}
-    song = {"provider_id": "pub-api-hack", "title": "Hack", "artist": "Hacker"}
-    res = browser().post(f"{PUBLIC}/profiles/999999/top10", json={"song": song, "rank": 1}, headers=headers)
-    assert res.status_code == 403
 
 
 def test_private_top10_not_visible_to_others(alice_key):
@@ -202,3 +188,126 @@ def test_private_top10_not_visible_to_others(alice_key):
 
     res = browser().get(f"{PUBLIC}/profiles/{alice_id}/top10", headers={"Authorization": f"Bearer {bob_key}"})
     assert res.status_code == 403
+
+
+# --- Block checks ---
+
+def test_blocked_user_cannot_see_profile(alice_key):
+    """A blocked user gets 404 on GET /profiles/{user_id} (don't leak existence)."""
+    alice_client, alice_api_key, alice_id = alice_key
+    # Register Bob and get his API key
+    b = browser()
+    b.post(f"{API}/auth/register", json=BOB)
+    b.post(f"{API}/auth/login", json={"email": BOB["email"], "password": BOB["password"]})
+    bob_id = b.get(f"{API}/auth/me").json()["id"]
+    bob_key = b.post(f"{API}/api-keys", json={"label": "bob key"}).json()["key"]
+
+    # Alice blocks Bob
+    alice_client.post(f"/api/v1/friends/block/{bob_id}")
+
+    # Bob tries to view Alice's profile
+    res = browser().get(f"{PUBLIC}/profiles/{alice_id}", headers={"Authorization": f"Bearer {bob_key}"})
+    assert res.status_code == 404
+
+
+def test_blocked_user_cannot_see_top10(alice_key):
+    """A blocked user gets 404 on GET /profiles/{user_id}/top10."""
+    alice_client, alice_api_key, alice_id = alice_key
+    # Make Alice's top10 public so the only barrier is the block
+    alice_client.post(f"{API}/profiles/me", json={"is_top10_public": True})
+
+    # Register Bob and get his API key
+    b = browser()
+    b.post(f"{API}/auth/register", json=BOB)
+    b.post(f"{API}/auth/login", json={"email": BOB["email"], "password": BOB["password"]})
+    bob_id = b.get(f"{API}/auth/me").json()["id"]
+    bob_key = b.post(f"{API}/api-keys", json={"label": "bob key"}).json()["key"]
+
+    # Alice blocks Bob
+    alice_client.post(f"/api/v1/friends/block/{bob_id}")
+
+    # Bob tries to view Alice's top10
+    res = browser().get(f"{PUBLIC}/profiles/{alice_id}/top10", headers={"Authorization": f"Bearer {bob_key}"})
+    assert res.status_code == 404
+
+
+# --- Friend visibility ---
+
+def test_friend_can_see_private_top10(alice_key):
+    """A friend can see a private top10 via can_interact."""
+    alice_client, alice_api_key, alice_id = alice_key
+    # Alice's top10 is private by default
+
+    # Register Bob, befriend Alice
+    b = browser()
+    b.post(f"{API}/auth/register", json=BOB)
+    b.post(f"{API}/auth/login", json={"email": BOB["email"], "password": BOB["password"]})
+    bob_id = b.get(f"{API}/auth/me").json()["id"]
+    bob_key = b.post(f"{API}/api-keys", json={"label": "bob key"}).json()["key"]
+
+    # Bob requests, Alice accepts
+    b.post(f"/api/v1/friends/request/{alice_id}")
+    alice_client.post(f"/api/v1/friends/accept/{bob_id}")
+
+    # Bob can see Alice's private top10
+    res = browser().get(f"{PUBLIC}/profiles/{alice_id}/top10", headers={"Authorization": f"Bearer {bob_key}"})
+    assert res.status_code == 200
+
+
+# --- Label validation ---
+
+def test_blank_label_returns_422(alice):
+    res = alice.post(f"{API}/api-keys", json={"label": ""})
+    assert res.status_code == 422
+
+
+def test_nul_label_returns_422(alice):
+    res = alice.post(f"{API}/api-keys", json={"label": "bad\x00label"})
+    assert res.status_code == 422
+
+
+# --- Rate limit isolation ---
+
+def test_rate_limits_are_per_user(alice_key):
+    """Two different users have independent rate limit buckets."""
+    _, alice_api_key, _ = alice_key
+    # Register Bob and get his API key
+    b = browser()
+    b.post(f"{API}/auth/register", json=BOB)
+    b.post(f"{API}/auth/login", json={"email": BOB["email"], "password": BOB["password"]})
+    bob_key = b.post(f"{API}/api-keys", json={"label": "bob key"}).json()["key"]
+
+    with patch("app.auth.rate_limit.MAX_REQUESTS", 2):
+        # Exhaust Alice's limit
+        for _ in range(2):
+            browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {alice_api_key}"})
+        res = browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {alice_api_key}"})
+        assert res.status_code == 429
+
+        # Bob's limit is independent
+        res = browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {bob_key}"})
+        assert res.status_code == 200
+
+
+# --- last_used_at persistence ---
+
+def test_last_used_at_is_updated(alice_key):
+    """Using an API key updates last_used_at."""
+    alice_client, key, _ = alice_key
+    # Use the key
+    browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {key}"})
+    # Check via session-auth list
+    keys = alice_client.get(f"{API}/api-keys").json()
+    assert keys[0]["last_used_at"] is not None
+
+
+# --- Profile response shape ---
+
+def test_profile_response_has_all_fields(alice_key):
+    """The profile JSON contains all expected public fields."""
+    _, key, user_id = alice_key
+    res = browser().get(f"{PUBLIC}/profiles/{user_id}", headers={"Authorization": f"Bearer {key}"})
+    assert res.status_code == 200
+    body = res.json()
+    for field in ("id", "user_id", "display_name", "avatar_url", "bio", "is_top10_public"):
+        assert field in body

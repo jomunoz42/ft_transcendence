@@ -4,7 +4,7 @@ from app.db import get_session
 from app.auth.current_user import current_user
 from app.crud.profile import read_profile, read_profiles, update_profile, ProfileUpdate
 from app.crud.user import read_user
-from app.db import _me_profile
+from app.db import _profile
 from app.db.models import User, Top10Comment, Top10Reaction
 from app.crud.friendship import are_friends, is_blocked
 from app import errors
@@ -22,7 +22,7 @@ def get_me(session: Session = Depends(get_session), current_user: User = Depends
 	user = read_user(user_id=current_user.id, session=session)
 	if not profile:
 		raise errors.HTTP_404_PROFILE_NOT_FOUND
-	return _me_profile(profile) |\
+	return _profile(profile) |\
 		{"top10_entries": user.top10_entries,
 		 "comments": session.query(Top10Comment).filter(
 			Top10Comment.top10_owner_id == current_user.id
@@ -35,7 +35,7 @@ def get_me(session: Session = Depends(get_session), current_user: User = Depends
 def edit_me(data: ProfileUpdate, session: Session = Depends(get_session), current_user: User = Depends(current_user)):
 	profile = update_profile(profile_id=current_user.profile.id, data=data, session=session, current_user=current_user)
 	session.commit()
-	return _me_profile(profile)
+	return _profile(profile)
 
 @router.get("/{user_id}")
 def get_profile(user_id: int, session: Session = Depends(get_session), current_user: User = Depends(current_user)):

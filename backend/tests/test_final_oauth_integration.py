@@ -61,7 +61,7 @@ def test_export_contains_avatar_and_oauth_identity(session, client, mailer):
     response = client.post("/api/v1/privacy/export")
     assert response.status_code == 200
     exported = response.json()
-    assert exported["format_version"] == 6
+    assert exported["format_version"] == 7
     assert exported["avatar"]["media_type"] == "image/webp"
     assert exported["avatar"]["encoding"] == "base64"
     assert base64.b64decode(exported["avatar"]["data"], validate=True) == stored

@@ -3,10 +3,11 @@
 import threading
 import time
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 
 from app.auth.api_key import api_key_user
 from app.db.models import User
+from app import errors
 
 WINDOW_SECONDS = 60
 MAX_REQUESTS = 60
@@ -28,11 +29,7 @@ def rate_limit(user: User = Depends(api_key_user)) -> None:
         bucket = [t for t in bucket if t > cutoff]
         if len(bucket) >= MAX_REQUESTS:
             _buckets[user.id] = bucket
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit exceeded",
-                headers={"Retry-After": str(WINDOW_SECONDS)},
-            )
+            raise errors.HTTP_429_RATE_LIMIT
         bucket.append(now)
         _buckets[user.id] = bucket
 
