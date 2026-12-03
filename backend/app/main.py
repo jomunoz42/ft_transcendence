@@ -27,7 +27,7 @@ async def lifespan(app):
     finally:
         await manager.stop()
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 
 app.add_middleware(PrometheusMiddleware)
 
