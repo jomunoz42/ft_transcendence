@@ -78,6 +78,67 @@ async function openEditor() {
   return user
 }
 
+it('waits for the authoritative Top 10 before opening the editor', async () => {
+  let resolveEntries!: (response: Response) => void
+  const entriesResponse = new Promise<Response>((resolve) => {
+    resolveEntries = resolve
+  })
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'http://localhost').pathname
+    if (path === '/api/v1/profiles/me') return json({ display_name: 'Listener' })
+    if (path === '/api/v1/profiles/7/top10') return entriesResponse
+    if (path === '/api/v1/friends') return json([])
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const user = userEvent.setup()
+  const view = render(<HomePage user={{ id: 7, display_name: 'Listener' }} presenceStatus="ready" />)
+
+  const edit = screen.getByRole('button', { name: 'Edit list' })
+  expect(edit).toHaveProperty('disabled', true)
+  await user.click(edit)
+  expect(view.container.querySelector('.top10-editor')).toBeNull()
+  expect(screen.getByText('Loading your Top 10…')).toBeTruthy()
+
+  resolveEntries(json([{ id: 41, rank: 1, song_id: 9, song: {
+    provider_id: 'spotify-9', title: 'Saved song', artist: 'Test artist',
+  } }]))
+  await screen.findByText('Saved song')
+  expect(edit).toHaveProperty('disabled', false)
+  await user.click(edit)
+  expect(view.container.querySelector('.top10-editor')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Remove song' })).toBeTruthy()
+  expect(screen.getByText('Saved song')).toBeTruthy()
+})
+
+it('keeps a failed read closed but allows editing a successfully loaded empty Top 10', async () => {
+  let fail = true
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'http://localhost').pathname
+    if (path === '/api/v1/profiles/me') return json({ display_name: 'Listener' })
+    if (path === '/api/v1/profiles/7/top10') {
+      return fail ? json({ detail: 'Top 10 unavailable' }, 503) : json([])
+    }
+    if (path === '/api/v1/friends') return json([])
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const user = userEvent.setup()
+  const view = render(<HomePage user={{ id: 7, display_name: 'Listener' }} presenceStatus="ready" />)
+
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Top 10 unavailable')
+  expect(screen.getByRole('button', { name: 'Edit list' })).toHaveProperty('disabled', true)
+  expect(view.container.querySelector('.top10-editor')).toBeNull()
+
+  fail = false
+  view.rerender(<HomePage user={{ id: 7, display_name: 'Listener' }} presenceStatus="ready" notificationRevision={1} />)
+  await screen.findByText('Your Top 10 is empty. Add the songs you love.')
+  const edit = screen.getByRole('button', { name: 'Edit list' })
+  expect(edit).toHaveProperty('disabled', false)
+  await user.click(edit)
+  expect(view.container.querySelector('.top10-editor')).toBeTruthy()
+})
+
 it('loads detailed Top 10 entries directly and removes one', async () => {
   const server = top10Server()
   const user = await openEditor()
