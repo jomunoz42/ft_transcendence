@@ -13,16 +13,52 @@ PostgreSQL and SQLAlchemy are wired up (ticket 02). Alembic migrations follow in
 
 ## Current State
 
-The backend has been initialized with a minimal FastAPI application.
-
-`GET /health` queries the database on every call: 200 with `{"status": "ok", "database": "ok"}` when it is reachable, 503 with `{"status": "error", "database": "unreachable"}` when it is not. A readiness check that stays green while the database is down would be useless.
+`GET /health` queries the database on every call: 200 with `{"status": "ok", "database": "ok"}` when it is reachable, 503 with `{"status": "error", "database": "unreachable"}` when it is not.
 
 `app/db.py` is the single place an engine is built and sessions are handed out. Anything needing a session depends on `get_session`; nothing else creates its own engine.
 
-The backend has been tested both locally and inside Docker.
-
 Database and authentication details are documented under `docs/andre_docs_code/`;
 this page focuses on running and testing the backend transport.
+
+## Public API
+
+The public API is available at `/api/public/v1/` and requires API key authentication via `Authorization: Bearer <key>` header.
+
+#### API Key Management
+
+Session-authenticated users manage their keys at `/api/v1/api-keys`:
+
+- `POST /api/v1/api-keys` — create a key (raw key returned once, then hashed)
+- `GET /api/v1/api-keys` — list keys (no raw keys exposed)
+- `DELETE /api/v1/api-keys/{key_id}` — revoke a key
+
+#### Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/profiles` | Paginated profile list (excludes deleted users) |
+| GET | `/profiles/me` | Own profile |
+| GET | `/profiles/{user_id}` | Other profile (block check, deleted check) |
+| GET | `/search/songs` | Paginated song search |
+| GET | `/profiles/me/top10` | Own top 10 |
+| POST | `/profiles/me/top10` | Add entry |
+| PUT | `/profiles/me/top10/{top10_id}` | Update rank |
+| DELETE | `/profiles/me/top10/{top10_id}` | Remove entry |
+| GET | `/profiles/{user_id}/top10` | Other's top 10 (friends or public only) |
+
+#### Rate Limiting
+
+60 requests per minute per user. In-memory sliding window, keyed by authenticated user ID. Returns 429 with `Retry-After: 60` when exceeded.
+
+#### Documentation
+
+Interactive docs at `/api/public/v1/docs` (Swagger) and `/api/public/v1/redoc`. Only public API routes are shown. The default `/docs` and `/redoc` are disabled — internal endpoints are not exposed.
+
+#### Access Rules
+
+- Blocked users get 404 on profile and top10 lookups (don't leak existence)
+- Private top10 is visible only to the owner and their friends
+- Deleted users are excluded from all responses
 
 ## WebSocket Transport
 
@@ -99,15 +135,6 @@ source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
-
-## Models
-![alt text](docs/victor_assets/models.png)
-
-## Flow
-![alt text](docs/victor_assets/flow.png)
-
-## Tree
-![alt text](docs/victor_assets/tree.png)
 
 ## Coding practices
 

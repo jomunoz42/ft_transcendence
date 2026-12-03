@@ -141,7 +141,7 @@ def get_my_profile(session: Session = Depends(get_session), user: User = Depends
 @router.get("/profiles/{user_id}", response_model=ProfileResponse, responses={401: ERROR_401, 404: ERROR_404})
 def get_profile(user_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     target = read_user(user_id=user_id, session=session)
-    if not target:
+    if not target or target.deleted_at is not None:
         raise errors.HTTP_404_USER_NOT_FOUND
     if is_blocked(session, user.id, user_id):
         raise errors.HTTP_404_USER_NOT_FOUND
@@ -198,7 +198,7 @@ def remove_top10(top10_id: int, session: Session = Depends(get_session), user: U
 @router.get("/profiles/{user_id}/top10", response_model=list[Top10EntryResponse], responses={401: ERROR_401, 403: ERROR_403, 404: ERROR_404})
 def get_top10(user_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     target = read_user(user_id=user_id, session=session)
-    if not target:
+    if not target or target.deleted_at is not None:
         raise errors.HTTP_404_USER_NOT_FOUND
     if not can_interact(session, user_id, user):
         raise errors.HTTP_403_FORBIDDEN

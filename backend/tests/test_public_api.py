@@ -132,6 +132,24 @@ def test_get_nonexistent_profile(alice_key):
     assert res.status_code == 404
 
 
+def test_deleted_user_profile_returns_404(alice_key, session):
+    alice_client, alice_api_key, _ = alice_key
+    b = browser()
+    b.post(f"{API}/auth/register", json=BOB)
+    b.post(f"{API}/auth/login", json={"email": BOB["email"], "password": BOB["password"]})
+    bob_id = b.get(f"{API}/auth/me").json()["id"]
+    # Soft-delete Bob directly in DB
+    import datetime
+    from app.db.models import User
+    bob = session.get(User, bob_id)
+    bob.deleted_at = datetime.datetime.now(datetime.timezone.utc)
+    session.commit()
+    # Alice tries to view deleted Bob
+    headers = {"Authorization": f"Bearer {alice_api_key}"}
+    assert browser().get(f"{PUBLIC}/profiles/{bob_id}", headers=headers).status_code == 404
+    assert browser().get(f"{PUBLIC}/profiles/{bob_id}/top10", headers=headers).status_code == 404
+
+
 # --- GET /search/songs ---
 
 def test_search_songs(alice_key):
