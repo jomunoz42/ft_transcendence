@@ -46,6 +46,38 @@ Session-authenticated users manage their keys at `/api/v1/api-keys`:
 | DELETE | `/profiles/me/top10/{top10_id}` | Remove entry |
 | GET | `/profiles/{user_id}/top10` | Other's top 10 (friends or public only) |
 
+#### Usage
+
+Create a key (requires a logged-in session cookie):
+
+```bash
+curl -b cookies.txt https://localhost/api/v1/api-keys \
+  -H "Content-Type: application/json" \
+  -d '{"label": "my script"}'
+# → {"id": 1, "label": "my script", "key": "abc123...", ...}
+```
+
+Use the key on public endpoints:
+
+```bash
+curl https://localhost/api/public/v1/profiles \
+  -H "Authorization: Bearer abc123..."
+
+curl https://localhost/api/public/v1/profiles/me/top10 \
+  -H "Authorization: Bearer abc123..."
+
+curl https://localhost/api/public/v1/profiles/me/top10 \
+  -H "Authorization: Bearer abc123..." \
+  -H "Content-Type: application/json" \
+  -d '{"song": {"provider_id": "track-1", "title": "Song", "artist": "Artist"}, "rank": 1}'
+```
+
+Revoke a key:
+
+```bash
+curl -X DELETE -b cookies.txt https://localhost/api/v1/api-keys/1
+```
+
 #### Rate Limiting
 
 60 requests per minute per user. In-memory sliding window, keyed by authenticated user ID. Returns 429 with `Retry-After: 60` when exceeded.
