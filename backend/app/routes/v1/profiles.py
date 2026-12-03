@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, responses
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from app.db import get_session
 from app.auth.current_user import current_user
+from app.crud.avatar import DEFAULT_URL
 from app.crud.profile import read_profile, read_profiles, update_profile, ProfileUpdate
 from app.crud.user import read_user
 from app.db import _me_profile
-from app.db.models import User, Top10Comment, Top10Reaction
+from app.db.models import Block, User, Top10Comment, Top10Reaction
 from app.crud.friendship import are_friends, is_blocked
 from app import errors
 
@@ -13,8 +16,18 @@ router = APIRouter()
 
 @router.get("")
 def get_profiles(session: Session = Depends(get_session), current_user: User = Depends(current_user)):
-	profiles = read_profiles(session)
-	return profiles
+	"""Every profile; across a block, either way, the avatar is the default one."""
+	me = current_user.id
+	rows = session.execute(select(Block.blocker_id, Block.blocked_id).where(
+		or_(Block.blocker_id == me, Block.blocked_id == me))).all()
+	hidden = {uid for row in rows for uid in row} - {me}
+	result = []
+	for profile in read_profiles(session):
+		item = jsonable_encoder(profile)
+		if profile.user_id in hidden:
+			item["avatar_url"] = DEFAULT_URL
+		result.append(item)
+	return result
 
 @router.get("/me")
 def get_me(session: Session = Depends(get_session), current_user: User = Depends(current_user)):
