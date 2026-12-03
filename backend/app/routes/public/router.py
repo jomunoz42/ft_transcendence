@@ -170,8 +170,10 @@ def get_my_top10(session: Session = Depends(get_session), user: User = Depends(a
     return read_top10s(user_id=user.id, session=session)
 
 
-@router.post("/profiles/me/top10", response_model=Top10EntryResponse, responses={401: ERROR_401})
+@router.post("/profiles/me/top10", response_model=Top10EntryResponse, responses={401: ERROR_401, 422: {"description": "song_id is required"}})
 def add_top10(req: Top10Add, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
+    if req.song_id is None:
+        raise errors.HTTP_422_UNPROCESSABLE_CONTENT
     entry = create_top10(user_id=user.id, data=req, session=session)
     session.commit()
     session.refresh(entry)

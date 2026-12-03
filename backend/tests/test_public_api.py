@@ -163,14 +163,24 @@ def test_search_songs(alice_key):
 
 # --- Top 10 CRUD ---
 
-def test_top10_full_crud(alice_key):
+def _create_song(session):
+    """Insert a song directly in the DB and return its id."""
+    from app.db.models import Song
+    song = Song(provider="spotify", provider_id="crud-test-track", title="Test Song", artist="Test Artist")
+    session.add(song)
+    session.flush()
+    return song.id
+
+
+def test_top10_full_crud(alice_key, session):
     _, key, user_id = alice_key
     headers = {"Authorization": f"Bearer {key}"}
+    song_id = _create_song(session)
+    session.commit()
     b = browser()
 
-    # POST — add entry
-    song = {"provider_id": "pub-api-test-1", "title": "Test Song", "artist": "Test Artist"}
-    res = b.post(f"{PUBLIC}/profiles/me/top10", json={"song": song, "rank": 1}, headers=headers)
+    # POST — add entry using song_id
+    res = b.post(f"{PUBLIC}/profiles/me/top10", json={"song_id": song_id, "rank": 1}, headers=headers)
     assert res.status_code == 200
     entry_id = res.json()["id"]
 
@@ -191,6 +201,15 @@ def test_top10_full_crud(alice_key):
     res = b.get(f"{PUBLIC}/profiles/me/top10", headers=headers)
     assert res.status_code == 200
     assert len(res.json()) == 0
+
+
+def test_inline_song_creation_is_rejected(alice_key):
+    """Public API requires song_id, inline song creation is not allowed."""
+    _, key, _ = alice_key
+    headers = {"Authorization": f"Bearer {key}"}
+    song = {"provider_id": "fake-track", "title": "Fake", "artist": "Nobody"}
+    res = browser().post(f"{PUBLIC}/profiles/me/top10", json={"song": song, "rank": 1}, headers=headers)
+    assert res.status_code == 422
 
 
 def test_private_top10_not_visible_to_others(alice_key):
@@ -346,7 +365,7 @@ def test_get_my_profile(alice_key):
 
 # --- GET /profiles/me/top10 ---
 
-def test_get_my_top10(alice_key):
+def test_get_my_top10(alice_key, session):
     _, key, _ = alice_key
     headers = {"Authorization": f"Bearer {key}"}
     b = browser()
@@ -354,13 +373,14 @@ def test_get_my_top10(alice_key):
     res = b.get(f"{PUBLIC}/profiles/me/top10", headers=headers)
     assert res.status_code == 200
     assert res.json() == []
-    # Add an entry and read back
-    song = {"provider_id": "me-top10-test", "title": "My Song", "artist": "Me"}
-    b.post(f"{PUBLIC}/profiles/me/top10", json={"song": song, "rank": 1}, headers=headers)
+    # Add an entry using song_id and read back
+    song_id = _create_song(session)
+    session.commit()
+    b.post(f"{PUBLIC}/profiles/me/top10", json={"song_id": song_id, "rank": 1}, headers=headers)
     res = b.get(f"{PUBLIC}/profiles/me/top10", headers=headers)
     assert res.status_code == 200
     assert len(res.json()) == 1
-    assert res.json()[0]["song"]["title"] == "My Song"
+    assert res.json()[0]["song"]["title"] == "Test Song"
 
 
 # --- Cache-Control on key creation ---

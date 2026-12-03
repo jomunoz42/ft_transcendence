@@ -63,13 +63,18 @@ Use the key on public endpoints:
 curl https://localhost/api/public/v1/profiles \
   -H "Authorization: Bearer abc123..."
 
-curl https://localhost/api/public/v1/profiles/me/top10 \
+# Search for a song (returns Spotify results with song IDs)
+curl "https://localhost/api/public/v1/search/songs?q=bohemian+rhapsody" \
   -H "Authorization: Bearer abc123..."
 
+# Add a song to your top 10 using its song_id from search results
 curl https://localhost/api/public/v1/profiles/me/top10 \
   -H "Authorization: Bearer abc123..." \
   -H "Content-Type: application/json" \
-  -d '{"song": {"provider_id": "track-1", "title": "Song", "artist": "Artist"}, "rank": 1}'
+  -d '{"song_id": 42, "rank": 1}'
+
+curl https://localhost/api/public/v1/profiles/me/top10 \
+  -H "Authorization: Bearer abc123..."
 ```
 
 Revoke a key:
