@@ -153,7 +153,7 @@ export default function HomeTop10Section({
       <button
         className="button button-outline"
         type="button"
-        disabled={adding}
+        disabled={adding || (!editing && !pickerOpen && (loading || Boolean(error) || !Array.isArray(profile?.top10_entries)))}
         onClick={action}
       >
         {headerButtonLabel(editing, pickerOpen)}

@@ -101,6 +101,8 @@ export default function HomePage({
       return
     }
 
+    if (loading || error || !Array.isArray(profile?.top10_entries)) return
+
     setDraft(createTop10Draft(profile))
     setTop10Message('')
     setTop10ActionError('')
