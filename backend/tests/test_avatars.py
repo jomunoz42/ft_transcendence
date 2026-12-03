@@ -179,3 +179,24 @@ def test_a_block_either_way_hides_the_avatar(session, client, alice, alice_block
     session.commit()
 
     assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize("alice_blocks", [True, False], ids=["alice blocks bob", "bob blocks alice"])
+def test_a_block_either_way_shows_the_default_avatar_in_the_directory(session, client, alice, alice_blocks):
+    url = upload(client, image_bytes("PNG")).json()["avatar_url"]
+    bob = make_user(session, "bob@avatar.test")
+    carol = make_user(session, "carol@avatar.test")
+    blocker, blocked = (alice, bob) if alice_blocks else (bob, alice)
+    session.add(Block(blocker_id=blocker.id, blocked_id=blocked.id))
+    client.cookies.set(SESSION_COOKIE_NAME, start_session(session, bob))
+    session.commit()
+
+    listed = {p["display_name"]: p["avatar_url"] for p in client.get("/api/v1/profiles").json()}
+    assert listed["alice"] == DEFAULT_URL
+    assert client.get(url).status_code == 404
+
+    client.cookies.set(SESSION_COOKIE_NAME, start_session(session, carol))
+    session.commit()
+    listed = {p["display_name"]: p["avatar_url"] for p in client.get("/api/v1/profiles").json()}
+    assert listed["alice"] == url
+    assert session.scalar(select(Profile.avatar_url).where(Profile.user_id == alice.id)) == url
