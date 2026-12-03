@@ -311,3 +311,68 @@ def test_profile_response_has_all_fields(alice_key):
     body = res.json()
     for field in ("id", "user_id", "display_name", "avatar_url", "bio", "is_top10_public"):
         assert field in body
+
+
+# --- GET /profiles/me ---
+
+def test_get_my_profile(alice_key):
+    _, key, user_id = alice_key
+    res = browser().get(f"{PUBLIC}/profiles/me", headers={"Authorization": f"Bearer {key}"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["user_id"] == user_id
+    assert body["display_name"] == "Alice"
+    for field in ("id", "user_id", "display_name", "avatar_url", "bio", "is_top10_public"):
+        assert field in body
+
+
+# --- GET /profiles/me/top10 ---
+
+def test_get_my_top10(alice_key):
+    _, key, _ = alice_key
+    headers = {"Authorization": f"Bearer {key}"}
+    b = browser()
+    # Empty at first
+    res = b.get(f"{PUBLIC}/profiles/me/top10", headers=headers)
+    assert res.status_code == 200
+    assert res.json() == []
+    # Add an entry and read back
+    song = {"provider_id": "me-top10-test", "title": "My Song", "artist": "Me"}
+    b.post(f"{PUBLIC}/profiles/me/top10", json={"song": song, "rank": 1}, headers=headers)
+    res = b.get(f"{PUBLIC}/profiles/me/top10", headers=headers)
+    assert res.status_code == 200
+    assert len(res.json()) == 1
+    assert res.json()[0]["song"]["title"] == "My Song"
+
+
+# --- Cache-Control on key creation ---
+
+def test_create_key_has_cache_control_no_store(alice):
+    res = alice.post(f"{API}/api-keys", json={"label": "cache test"})
+    assert res.status_code == 200
+    assert res.headers["cache-control"] == "no-store"
+
+
+# --- Default docs disabled ---
+
+def test_default_docs_are_disabled():
+    b = browser()
+    assert b.get("/docs").status_code == 404
+    assert b.get("/redoc").status_code == 404
+
+
+# --- Public docs show only public routes ---
+
+def test_public_docs_show_only_public_routes():
+    b = browser()
+    res = b.get(f"{PUBLIC}/openapi.json")
+    assert res.status_code == 200
+    schema = res.json()
+    paths = list(schema["paths"].keys())
+    # All paths should be public API paths
+    for path in paths:
+        assert path.startswith("/api/public/v1/"), f"Internal route leaked: {path}"
+    # Internal routes must not appear
+    assert "/api/v1/auth/login" not in paths
+    assert "/api/v1/auth/register" not in paths
+    assert "/api/v1/privacy/export" not in paths
