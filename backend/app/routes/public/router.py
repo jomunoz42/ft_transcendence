@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.api_key import api_key_user
 from app.auth.rate_limit import rate_limit
+from app.crud.comment import can_interact
+from app.crud.friendship import is_blocked
 from app.crud.profile import read_profile, read_profiles
 from app.crud.song import search_songs
 from app.crud.top10 import Top10Add, Top10Update, create_top10, read_top10s, update_top10, delete_top10
@@ -42,6 +44,8 @@ def list_profiles(session: Session = Depends(get_session), user: User = Depends(
 def get_profile(user_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     target = read_user(user_id=user_id, session=session)
     if not target:
+        raise errors.HTTP_404_USER_NOT_FOUND
+    if is_blocked(session, user.id, user_id):
         raise errors.HTTP_404_USER_NOT_FOUND
     profile = read_profile(profile_id=target.profile.id, session=session)
     if not profile:
@@ -115,8 +119,7 @@ def get_top10(user_id: int, session: Session = Depends(get_session), user: User 
     target = read_user(user_id=user_id, session=session)
     if not target:
         raise errors.HTTP_404_USER_NOT_FOUND
-    is_owner = (user_id == user.id)
-    if not is_owner and not target.profile.is_top10_public:
+    if not can_interact(session, user_id, user):
         raise errors.HTTP_403_FORBIDDEN
     entries = read_top10s(user_id=user_id, session=session)
     return entries

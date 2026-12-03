@@ -1,7 +1,7 @@
 """API key management — session-authenticated users create, list and revoke their keys."""
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.auth.current_user import current_user
@@ -13,7 +13,14 @@ router = APIRouter()
 
 
 class ApiKeyCreate(BaseModel):
-    label: str = Field(max_length=100)
+    label: str = Field(min_length=1, max_length=100)
+
+    @field_validator("label")
+    @classmethod
+    def reject_nul(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("NUL bytes are not allowed")
+        return value
 
 
 @router.post("")

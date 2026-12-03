@@ -1,17 +1,13 @@
 """CRUD for public API key management."""
 
-import hashlib
 import secrets
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth.sessions import _hash
 from app.db.models import ApiKey
 from app import errors
-
-
-def _hash(key: str) -> str:
-    return hashlib.sha256(key.encode()).hexdigest()
 
 
 def create_api_key(session: Session, user_id: int, label: str) -> tuple[ApiKey, str]:

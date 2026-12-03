@@ -1,18 +1,13 @@
 """API key authentication: resolve a Bearer token to a User."""
 
-import hashlib
-
 from fastapi import Depends, Header
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.auth.sessions import _hash
 from app.db import get_session
 from app.db.models import ApiKey, User
 from app import errors
-
-
-def _hash(key: str) -> str:
-    return hashlib.sha256(key.encode()).hexdigest()
 
 
 def api_key_user(
@@ -33,4 +28,5 @@ def api_key_user(
     if api_key.user.deleted_at is not None:
         raise errors.HTTP_401_USER_DELETED
     api_key.last_used_at = func.now()
+    session.commit()
     return api_key.user
