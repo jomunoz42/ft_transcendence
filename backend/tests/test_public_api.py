@@ -104,17 +104,18 @@ def test_rate_limit_returns_429(alice_key):
 
 
 def test_rate_limit_expires_after_window(alice_key):
-    """After the window passes, requests succeed again."""
+    """After the window passes, the bucket is evicted and requests succeed again."""
     _, key, _ = alice_key
     headers = {"Authorization": f"Bearer {key}"}
-    with patch("app.auth.rate_limit.MAX_REQUESTS", 2):
+    fake_time = [1000.0]
+    with patch("app.auth.rate_limit.MAX_REQUESTS", 2), \
+         patch("app.auth.rate_limit.time") as mock_time:
+        mock_time.monotonic = lambda: fake_time[0]
         for _ in range(2):
             browser().get(f"{PUBLIC}/profiles", headers=headers)
         assert browser().get(f"{PUBLIC}/profiles", headers=headers).status_code == 429
-        # Simulate window expiry by clearing buckets
-        from app.auth.rate_limit import _buckets, _lock
-        with _lock:
-            _buckets.clear()
+        # Advance clock past the window
+        fake_time[0] = 1000.0 + 61
         assert browser().get(f"{PUBLIC}/profiles", headers=headers).status_code == 200
 
 
@@ -126,6 +127,17 @@ def test_invalid_key_does_not_allocate_bucket():
     browser().get(f"{PUBLIC}/profiles", headers={"Authorization": "Bearer invalid-key"})
     with _lock:
         assert len(_buckets) == before
+
+
+def test_rate_limit_exact_threshold(alice_key):
+    """Exactly MAX_REQUESTS succeed, then the next request gets 429."""
+    _, key, _ = alice_key
+    headers = {"Authorization": f"Bearer {key}"}
+    limit = 5
+    with patch("app.auth.rate_limit.MAX_REQUESTS", limit):
+        codes = [browser().get(f"{PUBLIC}/profiles", headers=headers).status_code for _ in range(limit + 3)]
+    assert codes[:limit] == [200] * limit
+    assert all(c == 429 for c in codes[limit:])
 
 
 # --- GET /profiles ---
