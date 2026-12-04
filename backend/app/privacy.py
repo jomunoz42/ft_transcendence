@@ -7,12 +7,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
-    Avatar, Block, DeletionRequest, Friendship, Message, Notification, OAuthAccount, Profile, Song, Top10Comment,
+    ApiKey, Avatar, Block, DeletionRequest, Friendship, Message, Notification, OAuthAccount, Profile, Song, Top10Comment,
     Top10Entry, Top10Reaction, User,
 )
 from app.notifications import MESSAGES
 
-EXPORT_VERSION = 6
+EXPORT_VERSION = 7
 
 
 def _timestamp(value: datetime.datetime | None) -> str | None:
@@ -56,6 +56,9 @@ def build_user_export(session: Session, user: User) -> dict:
         select(Message)
         .where(or_(Message.sender_id == user_id, Message.recipient_id == user_id))
         .order_by(Message.created_at, Message.id)
+    ).all()
+    api_keys = session.scalars(
+        select(ApiKey).where(ApiKey.user_id == user_id).order_by(ApiKey.created_at.desc())
     ).all()
     oauth_accounts = session.scalars(
         select(OAuthAccount)
@@ -166,6 +169,16 @@ def build_user_export(session: Session, user: User) -> dict:
                 "created_at": _timestamp(row.created_at),
             }
             for row in messages
+        ],
+        "api_keys": [
+            {
+                "id": row.id,
+                "label": row.label,
+                "created_at": _timestamp(row.created_at),
+                "last_used_at": _timestamp(row.last_used_at),
+                "revoked_at": _timestamp(row.revoked_at),
+            }
+            for row in api_keys
         ],
         "oauth_accounts": [
             {
