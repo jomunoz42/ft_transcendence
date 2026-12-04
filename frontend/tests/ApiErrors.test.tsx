@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 
@@ -62,7 +62,9 @@ it('keeps validation feedback visible in the profile settings form', async () =>
     onAvatarChange={vi.fn()}
     onAccountDeleted={vi.fn()}
   />)
-  await user.click(screen.getByRole('button', { name: 'Save changes' }))
+  const save = screen.getByRole('button', { name: 'Save changes' })
+  await waitFor(() => expect(save).toHaveProperty('disabled', false))
+  await user.click(save)
 
   expect((await screen.findByRole('status')).textContent).toBe(
     'display_name: Value error, contains a NUL character',
