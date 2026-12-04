@@ -21,10 +21,9 @@ def rate_limit(user: User = Depends(api_key_user)) -> None:
 
     Runs *after* api_key_user so only authenticated requests consume a slot.
     """
-    now = time.monotonic()
-    cutoff = now - WINDOW_SECONDS
-
     with _lock:
+        now = time.monotonic()
+        cutoff = now - WINDOW_SECONDS
         bucket = _buckets.get(user.id, [])
         bucket = [t for t in bucket if t > cutoff]
         if len(bucket) >= MAX_REQUESTS:
