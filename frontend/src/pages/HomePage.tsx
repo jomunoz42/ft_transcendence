@@ -72,6 +72,8 @@ export default function HomePage({
 
   useEffect(() => {
     const controller = new AbortController()
+    // oxlint-disable-next-line react/set-state-in-effect -- block stale editing during this request
+    setLoading(true)
 
     void loadProfile(user.id, controller.signal).then((loadedProfile) => {
       if (!controller.signal.aborted) {
@@ -90,7 +92,12 @@ export default function HomePage({
   }, [user, notificationRevision])
 
   async function refreshProfile() {
-    setProfile(await loadProfile(user.id))
+    setLoading(true)
+    try {
+      setProfile(await loadProfile(user.id))
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => () => removeRequest.current?.abort(), [])
@@ -152,6 +159,7 @@ export default function HomePage({
       setPickerOpen(false)
       setTop10Message(`${song.title} was added to your Top 10.`)
 
+      setLoading(true)
       try {
         const refreshedProfile = await loadProfile(user.id)
 
@@ -161,6 +169,8 @@ export default function HomePage({
           reason,
           'Could not refresh your Top 10 after adding the song.',
         ))
+      } finally {
+        setLoading(false)
       }
     } catch (reason) {
       setTop10ActionError(getErrorMessage(reason, 'Could not add this song.'))
@@ -210,6 +220,7 @@ export default function HomePage({
         setTop10Message('Song removed from your Top 10.')
       }
 
+      setLoading(true)
       try {
         const refreshedProfile = await loadProfile(user.id, controller.signal)
 
@@ -224,6 +235,8 @@ export default function HomePage({
             'Could not refresh your Top 10 after removing the song.',
           ))
         }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
       }
     } catch (reason) {
       if (!controller.signal.aborted) {
@@ -246,6 +259,7 @@ export default function HomePage({
   async function saveTop10(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSavingTop10(true)
+    setLoading(true)
     setTop10Message('')
 
     const result = await saveTop10Draft(user.id, profile, draft)
@@ -261,6 +275,7 @@ export default function HomePage({
       setTop10Message('Top 10 saved.')
     }
     setSavingTop10(false)
+    setLoading(false)
   }
 
   return (
