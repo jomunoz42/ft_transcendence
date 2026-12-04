@@ -50,9 +50,11 @@
 .search-song-info span,
 .search-song-meta { color: var(--muted); font-size: 0.875rem; }
 .search-song-meta { text-align: right; }
+.search-song-end { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
 .search-applied-filters { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   .song-search-form,
   .search-controls { grid-template-columns: 1fr; }
+  .search-song-end { align-items: flex-end; flex-direction: column; }
 }

@@ -13,7 +13,7 @@ import {
   type ProfileData,
   type User,
 } from '../lib/api.ts'
-import { initialsFor } from '../lib/format.ts'
+import Avatar from '../components/Avatar.tsx'
 
 type MemberProfilePageProps = {
   user: User
@@ -109,15 +109,16 @@ export default function MemberProfilePage({
     bio = profile.bio
   }
 
-  const initials = initialsFor(profile.display_name)
   const canViewTop10 = Array.isArray(profile.comments)
 
   return (
     <>
       <section className="card profile-hero">
-        <div className="avatar avatar-profile">
-          {initials}
-        </div>
+        <Avatar
+          displayName={profile.display_name}
+          avatarUrl={profile.avatar_url}
+          className="avatar-profile"
+        />
 
         <div className="profile-hero-copy">
           <span className="eyebrow">

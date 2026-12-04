@@ -5,6 +5,7 @@ import {
 
 import SectionHeading from '../components/SectionHeading.tsx'
 import PrivacySettings from '../components/PrivacySettings.tsx'
+import AvatarSettings from '../components/AvatarSettings.tsx'
 import {
   api,
   getErrorMessage,
@@ -15,6 +16,7 @@ import {
 type SettingsPageProps = {
   user: User
   onDisplayNameChange: (displayName: string) => void
+  onAvatarChange: (avatarUrl: string) => void
   onAccountDeleted: () => void
 }
 
@@ -25,11 +27,13 @@ function getInitialDisplayName(user: User) {
 export default function SettingsPage({
   user,
   onDisplayNameChange,
+  onAvatarChange,
   onAccountDeleted,
 }: SettingsPageProps) {
   const initialDisplayName = getInitialDisplayName(user)
 
   const [displayName, setDisplayName] = useState(initialDisplayName)
+  const [avatarUrl, setAvatarUrl] = useState(user.avatar_url)
   const [bio, setBio] = useState('')
   const [isTop10Public, setIsTop10Public] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -61,6 +65,7 @@ export default function SettingsPage({
         }
 
         setDisplayName(profile.display_name)
+        setAvatarUrl(profile.avatar_url)
         setBio(loadedBio)
         setIsTop10Public(top10IsPublic)
       } catch (error) {
@@ -157,6 +162,11 @@ export default function SettingsPage({
     saveMessageId = 'settings-save-message'
   }
 
+  function changeAvatar(nextAvatarUrl: string) {
+    setAvatarUrl(nextAvatarUrl)
+    onAvatarChange(nextAvatarUrl)
+  }
+
   return (
     <div className="settings-grid">
       <section className="card settings-card">
@@ -205,6 +215,12 @@ export default function SettingsPage({
 
         {renderSaveMessage()}
       </section>
+
+      <AvatarSettings
+        displayName={displayName}
+        avatarUrl={avatarUrl}
+        onAvatarChange={changeAvatar}
+      />
 
       <section className="card settings-card">
         <SectionHeading

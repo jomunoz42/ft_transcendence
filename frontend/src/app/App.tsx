@@ -3,16 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Shell from '../components/Shell.tsx'
 import LegalFooter from '../components/LegalFooter.tsx'
 import { ApiError, api, type User } from '../lib/api.ts'
+import { loadUserAvatar } from '../lib/currentUser.ts'
 import AuthPage from '../pages/AuthPage.tsx'
-import FriendsPage from '../pages/FriendsPage.tsx'
-import HomePage from '../pages/HomePage.tsx'
-import MemberProfilePage from '../pages/ProfilePage.tsx'
-import SettingsPage from '../pages/SettingsPage.tsx'
 import PrivacyPage from '../pages/PrivacyPage.tsx'
 import TermsPage from '../pages/TermsPage.tsx'
-import SearchPage from '../pages/SearchPage.tsx'
-import ConversationPage from '../pages/ConversationPage.tsx'
 import { useWebSocket } from '../websocket/useWebSocket.ts'
+import AuthenticatedPage from './AuthenticatedPage.tsx'
 import { currentPath, type Route } from './routes.tsx'
 
 type Theme = 'light' | 'dark'
@@ -47,6 +43,21 @@ export default function App() {
 
   function handleAuthenticated(authenticatedUser: User) {
     setUser(authenticatedUser)
+
+    void loadUserAvatar(authenticatedUser).then((userWithAvatar) => {
+      setUser((currentUser) => {
+        if (currentUser === null) {
+          return null
+        }
+
+        if (currentUser.id !== userWithAvatar.id) {
+          return currentUser
+        }
+
+        return userWithAvatar
+      })
+    })
+
     window.history.replaceState({}, '', '/')
     setPath('/')
   }
@@ -60,6 +71,19 @@ export default function App() {
       return {
         ...currentUser,
         display_name: displayName,
+      }
+    })
+  }
+
+  function handleAvatarChange(avatarUrl: string) {
+    setUser((currentUser) => {
+      if (currentUser === null) {
+        return null
+      }
+
+      return {
+        ...currentUser,
+        avatar_url: avatarUrl,
       }
     })
   }
@@ -171,12 +195,18 @@ export default function App() {
 
         return api<User>('/api/v1/auth/me', { cache: 'no-store' })
       })
-      .then((currentUser) => {
+      .then(async (currentUser) => {
         if (cancelled || currentUser === undefined) {
           return
         }
 
-        setUser(currentUser)
+        const userWithAvatar = await loadUserAvatar(currentUser)
+
+        if (cancelled) {
+          return
+        }
+
+        setUser(userWithAvatar)
 
         const route = currentPath()
         const isAuthPage = route === '/login' || route === '/register'
@@ -219,10 +249,16 @@ export default function App() {
   }
 
   if (path === '/privacy' || path === '/terms') {
+    let legalPage = <TermsPage />
+
+    if (path === '/privacy') {
+      legalPage = <PrivacyPage />
+    }
+
     return (
       <div className="legal-public-layout">
         <main id="main-content">
-          {path === '/privacy' ? <PrivacyPage /> : <TermsPage />}
+          {legalPage}
         </main>
         <LegalFooter />
       </div>
@@ -242,55 +278,19 @@ export default function App() {
   }
 
   let page = (
-    <HomePage
+    <AuthenticatedPage
+      path={path}
       user={user}
-      presenceStatus={presence.status}
+      presence={presence}
       notificationRevision={presence.notificationRevision}
+      messagesRevision={presence.messagesRevision}
+      onWarning={showHeaderWarning}
+      onDisplayNameChange={handleDisplayNameChange}
+      onAvatarChange={handleAvatarChange}
+      onAccountDeleted={handleAccountDeleted}
+      onSessionExpired={handleSessionExpired}
     />
   )
-
-  if (path === '/friends') {
-    page = (
-      <FriendsPage
-        user={user}
-        presence={presence}
-        notificationRevision={presence.notificationRevision}
-        onWarning={showHeaderWarning}
-      />
-    )
-  } else if (path === '/search') {
-    page = <SearchPage onSessionExpired={handleSessionExpired} />
-  } else if (path === '/settings') {
-    page = (
-      <SettingsPage
-        user={user}
-        onDisplayNameChange={handleDisplayNameChange}
-        onAccountDeleted={handleAccountDeleted}
-      />
-    )
-  } else if (path.startsWith('/members/')) {
-    const pathParts = path.split('/')
-    const memberIdText = pathParts.at(-1)
-    const memberId = Number(memberIdText)
-
-    page = (
-      <MemberProfilePage
-        user={user}
-        userId={memberId}
-      />
-    )
-  } else if (path.startsWith('/messages/')) {
-    const peerId = Number(path.split('/').at(-1))
-    page = (
-      <ConversationPage
-        key={`${user.id}-${peerId}`}
-        user={user}
-        peerId={peerId}
-        messagesRevision={presence.messagesRevision}
-        onSessionExpired={handleSessionExpired}
-      />
-    )
-  }
 
   if (loggingOut) {
     page = <p role="status">Signing out…</p>

@@ -17,6 +17,7 @@ export type CatalogSong = {
   artist: string
   album: string | null
   provider: string
+  provider_id: string
   cover_url: string | null
   duration_ms: number | null
   created_at: string
@@ -35,7 +36,7 @@ export const initialSearch: SongSearch = {
   sort: 'title', order: 'asc', page: 1, page_size: 20,
 }
 
-export function searchSongs(search: SongSearch, signal: AbortSignal) {
+export function searchSongs(search: SongSearch, signal?: AbortSignal) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(search)) {
     if (value !== '') params.set(key, String(value))
