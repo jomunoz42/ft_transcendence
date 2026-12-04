@@ -229,6 +229,33 @@ def test_private_top10_not_visible_to_others(alice_key):
 
 # --- Block checks ---
 
+def test_blocked_user_sees_default_avatar_in_profile_list(alice_key):
+    """In the directory, blocked pairs see the default avatar, not the custom one."""
+    alice_client, alice_api_key, alice_id = alice_key
+    # Upload a custom avatar for Alice
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (200, 50, 50)).save(buf, "PNG")
+    alice_client.put(f"{API}/profiles/me/avatar", files={"file": ("a.png", buf.getvalue(), "image/png")})
+
+    # Register Bob and get his API key
+    b = browser()
+    b.post(f"{API}/auth/register", json=BOB)
+    b.post(f"{API}/auth/login", json={"email": BOB["email"], "password": BOB["password"]})
+    bob_id = b.get(f"{API}/auth/me").json()["id"]
+    bob_key = b.post(f"{API}/api-keys", json={"label": "bob key"}).json()["key"]
+
+    # Alice blocks Bob
+    alice_client.post(f"/api/v1/friends/block/{bob_id}")
+
+    # Bob lists profiles — Alice's avatar should be the default
+    res = browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {bob_key}"})
+    assert res.status_code == 200
+    alice_item = next(p for p in res.json()["items"] if p["user_id"] == alice_id)
+    assert alice_item["avatar_url"] == "/api/v1/avatars/default"
+
+
 def test_blocked_user_cannot_see_profile(alice_key):
     """A blocked user gets 404 on GET /profiles/{user_id} (don't leak existence)."""
     alice_client, alice_api_key, alice_id = alice_key
