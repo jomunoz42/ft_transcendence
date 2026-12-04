@@ -111,6 +111,50 @@ it('waits for the authoritative Top 10 before opening the editor', async () => {
   expect(screen.getByText('Saved song')).toBeTruthy()
 })
 
+it('closes Edit during a delayed profile reload and uses the latest entries', async () => {
+  let releaseReload!: (response: Response) => void
+  const pendingReload = new Promise<Response>((resolve) => {
+    releaseReload = resolve
+  })
+  let top10Reads = 0
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'http://localhost').pathname
+    if (path === '/api/v1/profiles/me') return json({ display_name: 'Listener' })
+    if (path === '/api/v1/friends') return json([])
+    if (path === '/api/v1/profiles/7/top10') {
+      top10Reads += 1
+      if (top10Reads === 1) return json([{ id: 41, rank: 1, song_id: 9, song: {
+        provider_id: 'old', title: 'Old song', artist: 'Artist',
+      } }])
+      return pendingReload
+    }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const user = userEvent.setup()
+  const account = { id: 7, display_name: 'Listener' }
+  const view = render(<HomePage user={account} presenceStatus="ready" notificationRevision={0} />)
+
+  await screen.findByText('Old song')
+  const edit = screen.getByRole('button', { name: 'Edit list' })
+  expect(edit).toHaveProperty('disabled', false)
+  view.rerender(<HomePage user={account} presenceStatus="ready" notificationRevision={1} />)
+  await screen.findByText('Loading your Top 10…')
+  expect(edit).toHaveProperty('disabled', true)
+  await user.click(edit)
+  expect(view.container.querySelector('.top10-editor')).toBeNull()
+
+  releaseReload(json([{ id: 42, rank: 1, song_id: 10, song: {
+    provider_id: 'new', title: 'New song', artist: 'Artist',
+  } }]))
+  await screen.findByText('New song')
+  expect(edit).toHaveProperty('disabled', false)
+  await user.click(edit)
+  expect(view.container.querySelector('.top10-editor')).toBeTruthy()
+  expect(screen.getByText('New song')).toBeTruthy()
+  expect(screen.queryByText('Old song')).toBeNull()
+})
+
 it('keeps a failed read closed but allows editing a successfully loaded empty Top 10', async () => {
   let fail = true
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
