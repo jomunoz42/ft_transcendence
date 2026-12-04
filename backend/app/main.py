@@ -27,7 +27,7 @@ async def lifespan(app):
     finally:
         await manager.stop()
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 
 app.add_middleware(PrometheusMiddleware)
 
@@ -62,6 +62,11 @@ from app.routes.v1.privacy import router as privacy
 app.include_router(privacy, prefix="/api/v1/privacy")
 from app.routes.v1.avatars import router as avatars
 app.include_router(avatars, prefix="/api/v1")
+from app.routes.v1.api_keys import router as api_keys
+app.include_router(api_keys, prefix="/api/v1/api-keys")
+from app.routes.public.router import router as public_api, docs_router as public_docs
+app.include_router(public_api, prefix="/api/public/v1")
+app.include_router(public_docs, prefix="/api/public/v1")
 
 @app.get("/metrics", include_in_schema=False)
 def metrics():

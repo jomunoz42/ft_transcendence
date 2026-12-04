@@ -59,6 +59,7 @@ class User(Base):
         foreign_keys="Top10Reaction.author_id", back_populates="author", cascade="all, delete-orphan"
     )
     sessions: Mapped[list["UserSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    api_keys: Mapped[list["ApiKey"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     received_notifications: Mapped[list["Notification"]] = relationship(
         foreign_keys="Notification.recipient_id", back_populates="recipient", cascade="all, delete-orphan"
     )
@@ -276,3 +277,19 @@ class Notification(Base):
 
     recipient: Mapped["User"] = relationship(foreign_keys=[recipient_id], back_populates="received_notifications")
     actor: Mapped["User | None"] = relationship(foreign_keys=[actor_id])
+
+
+class ApiKey(Base):
+    """A user's public API key; only the SHA-256 hash is stored."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    key_hash: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_used_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped["User"] = relationship(back_populates="api_keys")

@@ -10,8 +10,9 @@ from sqlalchemy import select
 
 from app.auth.constants import SESSION_COOKIE_NAME
 from app.auth.sessions import start_session
+from app.crud.api_key import create_api_key
 from app.db.models import (
-    Avatar, Block, Friendship, Message, Notification, OAuthAccount, Profile, Song, Top10Comment,
+    ApiKey, Avatar, Block, Friendship, Message, Notification, OAuthAccount, Profile, Song, Top10Comment,
     Top10Entry, Top10Reaction, User,
 )
 from app.mail import MailDeliveryError, get_mailer
@@ -41,6 +42,10 @@ class RecordingMailer:
     def __init__(self, fail=False):
         self.fail = fail
         self.recipients = []
+        self.messages = []
+
+    def send(self, recipient, subject, body):
+        self.messages.append((recipient, subject, body))
 
     def send_export_confirmation(self, recipient):
         self.recipients.append(recipient)
@@ -89,7 +94,7 @@ def test_empty_export_is_readable_versioned_and_delivered_to_account_email(sessi
     assert response.content.endswith(b"\n")
     assert b"\n  \"account\"" in response.content
     exported = json.loads(response.content)
-    assert exported["format_version"] == 6
+    assert exported["format_version"] == 7
     assert exported["exported_at"]
     assert exported["account"]["email"] == "alice@privacy.test"
     assert set(exported["account"]) == {
@@ -100,7 +105,7 @@ def test_empty_export_is_readable_versioned_and_delivered_to_account_email(sessi
     assert exported["profile"]["avatar_url"] == "/api/v1/avatars/default"
     assert exported["avatar"] is None
     assert exported["deletion_request"] is None
-    for section in ("top10", "friendships", "blocks", "authored_comments", "reactions", "received_notifications", "messages", "oauth_accounts"):
+    for section in ("top10", "friendships", "blocks", "authored_comments", "reactions", "received_notifications", "messages", "api_keys", "oauth_accounts"):
         assert exported[section] == []
     assert mailer.recipients == ["alice@privacy.test"]
 
@@ -276,6 +281,62 @@ def test_export_lists_only_this_users_linked_oauth_accounts(session, client, mai
     ] == [{"provider": "42", "provider_id": "1001"}]
     assert set(exported["oauth_accounts"][0]) == {"provider", "provider_id", "created_at"}
     assert exported["oauth_accounts"][0]["created_at"]
+
+
+def test_export_includes_api_key_metadata_without_secrets(session, client, mailer):
+    alice = make_user(session, "alice@privacy.test", "Alice")
+    bob = make_user(session, "bob@privacy.test", "Bob")
+    alice_key, alice_raw = create_api_key(session, alice.id, "Alice's key")
+    bob_key, bob_raw = create_api_key(session, bob.id, "Bob's key")
+    log_in(session, client, alice)
+
+    exported = client.post(URL).json()
+
+    assert len(exported["api_keys"]) == 1
+    key_data = exported["api_keys"][0]
+    assert key_data["id"] == alice_key.id
+    assert key_data["label"] == "Alice's key"
+    assert set(key_data) == {"id", "label", "created_at", "last_used_at", "revoked_at"}
+    assert key_data["created_at"]
+    body = client.post(URL).text
+    assert alice_raw not in body
+    assert bob_raw not in body
+    assert "key_hash" not in body
+    assert "Bob's key" not in body
+
+
+def test_deleted_user_api_keys_are_cascaded_and_fail_auth(session, client, mailer, monkeypatch):
+    import re
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("PRIVACY_TOKEN_SECRET", "test-deletion-secret-long-enough-for-codec")
+    alice = make_user(session, "alice@privacy.test", "Alice")
+    api_key, raw_key = create_api_key(session, alice.id, "doomed key")
+    key_id = api_key.id
+    log_in(session, client, alice)
+
+    # Verify key works before deletion
+    b = TestClient(app, base_url="https://testserver")
+    res = b.get("/api/public/v1/profiles", headers={"Authorization": f"Bearer {raw_key}"})
+    assert res.status_code == 200
+
+    # Real GDPR deletion flow
+    requested = client.post("/api/v1/privacy/deletion-request")
+    assert requested.status_code == 202
+    match = re.search(r"confirm deletion:\n\n([A-Za-z0-9_.-]+)\n\n", mailer.messages[-1][2])
+    assert match is not None
+    confirmed = client.post(
+        "/api/v1/privacy/deletion-confirm",
+        json={"token": match.group(1), "confirmation": "DELETE"},
+    )
+    assert confirmed.status_code == 204
+
+    # Key row should be gone (CASCADE)
+    session.expire_all()
+    assert session.get(ApiKey, key_id) is None
+
+    # Old key returns 401 via HTTP
+    res = b.get("/api/public/v1/profiles", headers={"Authorization": f"Bearer {raw_key}"})
+    assert res.status_code == 401
 
 
 def test_email_failure_still_returns_export_without_logging_sensitive_details(session, client, mailer, caplog):

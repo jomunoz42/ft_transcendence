@@ -15,6 +15,7 @@ HTTP_409_CONFLICT					= HTTPException(status.HTTP_409_CONFLICT, "Conflict")
 HTTP_409_CONFLICT_UNBLOCK_FIRST		= HTTPException(status.HTTP_409_CONFLICT, "unblock first")
 HTTP_409_CONFLICT_ONLY_BLOCKER_CAN	= HTTPException(status.HTTP_409_CONFLICT, "declined; only the person who said no can ask again")
 HTTP_409_EMAIL_TAKEN				= HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+HTTP_429_RATE_LIMIT					= HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Rate limit exceeded", headers={"Retry-After": "60"})
 HTTP_422_UNPROCESSABLE_CONTENT		= HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cannot act on yourself")
 
 def http_422_registration(field: str, reason: str):
