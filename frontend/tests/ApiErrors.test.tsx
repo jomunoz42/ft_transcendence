@@ -59,6 +59,7 @@ it('keeps validation feedback visible in the profile settings form', async () =>
   render(<SettingsPage
     user={{ id: 1, display_name: 'Alice' }}
     onDisplayNameChange={vi.fn()}
+    onAvatarChange={vi.fn()}
     onAccountDeleted={vi.fn()}
   />)
   await user.click(screen.getByRole('button', { name: 'Save changes' }))

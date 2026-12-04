@@ -1,4 +1,4 @@
-import { initialsFor } from '../../lib/format.ts'
+import Avatar from '../Avatar.tsx'
 import {
   getRelationshipLabel,
   type DirectoryProfile,
@@ -80,12 +80,10 @@ export default function AddFriendPanel({
               className="friend-row"
               key={profile.user_id}
             >
-              <span
-                className="avatar"
-                aria-hidden="true"
-              >
-                {initialsFor(profile.display_name)}
-              </span>
+              <Avatar
+                displayName={profile.display_name}
+                avatarUrl={profile.avatar_url}
+              />
 
               <div className="friend-details">
                 <strong>{profile.display_name}</strong>

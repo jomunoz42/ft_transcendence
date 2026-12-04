@@ -1,168 +1,299 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
-import { ApiError, getErrorMessage } from '../lib/api.ts'
-import { durationLabel } from '../lib/format.ts'
-import { initialSearch, searchSongs, type SongSearch, type SongSearchResponse } from '../lib/searchApi.ts'
+import CatalogSearchForm, {
+  type SearchDraft,
+} from '../components/CatalogSearchForm.tsx'
+import CatalogSearchResults from '../components/CatalogSearchResults.tsx'
+import {
+  ApiError,
+  getErrorMessage,
+  type Top10Entry,
+  type User,
+} from '../lib/api.ts'
+import {
+  initialSearch,
+  searchSongs,
+  type CatalogSong,
+  type SongSearch,
+  type SongSearchResponse,
+} from '../lib/searchApi.ts'
+import {
+  addCatalogTop10Entry,
+  firstAvailableRank,
+  loadTop10Entries,
+  removeTop10Entry,
+} from '../lib/top10Api.ts'
 
-type Props = { onSessionExpired: () => void }
-const emptyFilters = { q: '', artist: '', album: '', provider: '' }
+type Props = {
+  user: User
+  onSessionExpired: () => void
+}
 
-export default function SearchPage({ onSessionExpired }: Props) {
-  const [draft, setDraft] = useState(emptyFilters)
+type SearchResult = {
+  search: SongSearch
+  data?: SongSearchResponse
+  error?: string
+}
+
+const emptyDraft: SearchDraft = {
+  q: '',
+  artist: '',
+  album: '',
+  provider: '',
+}
+
+function filterDescription(search: SongSearch) {
+  const filters: string[] = []
+
+  if (search.q) filters.push(`Text: ${search.q}`)
+  if (search.artist) filters.push(`Artist: ${search.artist}`)
+  if (search.album) filters.push(`Album: ${search.album}`)
+  if (search.provider) filters.push(`Provider: ${search.provider}`)
+  if (filters.length === 0) return 'None'
+
+  return filters.join(' · ')
+}
+
+function findCatalogEntry(entries: Top10Entry[], song: CatalogSong) {
+  return entries.find((entry) => entry.song_id === song.id)
+}
+
+function isSessionExpired(reason: unknown, onSessionExpired: () => void) {
+  if (reason instanceof ApiError && reason.status === 401) {
+    onSessionExpired()
+    return true
+  }
+
+  return false
+}
+
+export default function SearchPage({ user, onSessionExpired }: Props) {
+  const [draft, setDraft] = useState<SearchDraft>(emptyDraft)
   const [search, setSearch] = useState<SongSearch>(initialSearch)
-  const [result, setResult] = useState<{
-    search: SongSearch
-    data?: SongSearchResponse
-    error?: string
-  } | null>(null)
+  const [result, setResult] = useState<SearchResult | null>(null)
+  const [entries, setEntries] = useState<Top10Entry[] | null>(null)
+  const [top10Error, setTop10Error] = useState('')
+  const [actionMessage, setActionMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [mutatingSongId, setMutatingSongId] = useState<number | null>(null)
+  const actionRequest = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    const controller = new AbortController()
-    searchSongs(search, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setResult({ search, data })
+    const request = new AbortController()
+
+    void searchSongs(search, request.signal).then((data) => {
+      if (!request.signal.aborted) setResult({ search, data })
     }).catch((reason: unknown) => {
-      if (controller.signal.aborted) return
-      if (reason instanceof ApiError && reason.status === 401) {
-        onSessionExpired()
-        return
-      }
-      setResult({ search, error: getErrorMessage(reason, 'Could not search songs.') })
+      if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
+
+      setResult({
+        search,
+        error: getErrorMessage(reason, 'Could not search songs.'),
+      })
     })
-    return () => controller.abort()
+
+    return () => request.abort()
   }, [search, onSessionExpired])
 
-  const currentResult = result?.search === search ? result : null
-  const data = currentResult?.data
-  const error = currentResult?.error
-  const loading = currentResult === null
-  const appliedFilters = [
-    search.q && `Text: ${search.q}`,
-    search.artist && `Artist: ${search.artist}`,
-    search.album && `Album: ${search.album}`,
-    search.provider && `Provider: ${search.provider}`,
-  ].filter(Boolean).join(' · ')
+  useEffect(() => {
+    const request = new AbortController()
+
+    void loadTop10Entries(user.id, request.signal).then((loadedEntries) => {
+      if (!request.signal.aborted) setEntries(loadedEntries)
+    }).catch((reason: unknown) => {
+      if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
+
+      setTop10Error(getErrorMessage(reason, 'Could not load your Top 10.'))
+    })
+
+    return () => request.abort()
+  }, [onSessionExpired, user.id])
+
+  useEffect(() => () => actionRequest.current?.abort(), [])
+
+  async function refreshTop10(request: AbortController) {
+    try {
+      const loadedEntries = await loadTop10Entries(user.id, request.signal)
+
+      if (!request.signal.aborted) setEntries(loadedEntries)
+    } catch (reason) {
+      if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
+
+      setActionError(getErrorMessage(
+        reason,
+        'The Top 10 changed, but its latest state could not be refreshed.',
+      ))
+    }
+  }
+
+  function reportActionError(reason: unknown, request: AbortController, fallback: string) {
+    if (request.signal.aborted || isSessionExpired(reason, onSessionExpired)) return
+
+    setActionError(getErrorMessage(reason, fallback))
+  }
+
+  async function addSong(song: CatalogSong) {
+    const rank = firstAvailableRank(entries ?? [])
+
+    if (entries === null || rank === null || mutatingSongId !== null) return
+
+    const request = new AbortController()
+
+    actionRequest.current = request
+    setMutatingSongId(song.id)
+    setActionMessage('')
+    setActionError('')
+
+    try {
+      const created = await addCatalogTop10Entry(
+        user.id,
+        song.id,
+        rank,
+        request.signal,
+      )
+
+      if (!request.signal.aborted) {
+        setEntries((current) => [...(current ?? []), created])
+        setActionMessage(`${song.title} was added to your Top 10.`)
+      }
+      await refreshTop10(request)
+    } catch (reason) {
+      reportActionError(reason, request, 'Could not add this song.')
+    } finally {
+      if (!request.signal.aborted) {
+        actionRequest.current = null
+        setMutatingSongId(null)
+      }
+    }
+  }
+
+  async function removeSong(song: CatalogSong, entry: Top10Entry) {
+    if (mutatingSongId !== null) return
+
+    const request = new AbortController()
+
+    actionRequest.current = request
+    setMutatingSongId(song.id)
+    setActionMessage('')
+    setActionError('')
+
+    try {
+      await removeTop10Entry(user.id, entry.id, request.signal)
+
+      if (!request.signal.aborted) {
+        setEntries((current) => {
+          if (!current) return current
+
+          return current.filter((item) => item.id !== entry.id)
+        })
+        setActionMessage(`${song.title} was removed from your Top 10.`)
+      }
+      await refreshTop10(request)
+    } catch (reason) {
+      reportActionError(reason, request, 'Could not remove this song.')
+    } finally {
+      if (!request.signal.aborted) {
+        actionRequest.current = null
+        setMutatingSongId(null)
+      }
+    }
+  }
+
+  function songAction(song: CatalogSong) {
+    if (entries === null || top10Error) return null
+
+    const entry = findCatalogEntry(entries, song)
+    const disabled = mutatingSongId !== null
+
+    if (entry) {
+      let label = 'Remove from Top 10'
+
+      if (mutatingSongId === song.id) label = 'Removing…'
+
+      return (
+        <button
+          className="button button-outline"
+          type="button"
+          disabled={disabled}
+          onClick={() => void removeSong(song, entry)}
+        >
+          {label}
+        </button>
+      )
+    }
+
+    if (entries.length >= 10) return null
+
+    let label = 'Add to Top 10'
+
+    if (mutatingSongId === song.id) label = 'Adding…'
+
+    return (
+      <button
+        className="button button-outline"
+        type="button"
+        disabled={disabled}
+        onClick={() => void addSong(song)}
+      >
+        {label}
+      </button>
+    )
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setSearch((current) => ({ ...current, page: 1,
-      q: draft.q.trim(), artist: draft.artist.trim(),
-      album: draft.album.trim(), provider: draft.provider.trim(),
+    setSearch((current) => ({
+      ...current,
+      page: 1,
+      q: draft.q.trim(),
+      artist: draft.artist.trim(),
+      album: draft.album.trim(),
+      provider: draft.provider.trim(),
     }))
   }
 
   function reset() {
-    setDraft(emptyFilters)
+    setDraft(emptyDraft)
     setSearch({ ...initialSearch })
   }
+
+  function changeDraft(field: keyof SearchDraft, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }))
+  }
+
+  function changeSearch(changes: Partial<SongSearch>) {
+    setSearch((current) => ({ ...current, ...changes }))
+  }
+
+  let currentResult: SearchResult | null = null
+
+  if (result?.search === search) currentResult = result
 
   return (
     <section className="card search-page" aria-labelledby="song-search-title">
       <h2 id="song-search-title">Search songs</h2>
       <p className="search-description">Explore songs saved in the MyPlaylist catalog.</p>
-      <form onSubmit={submit} className="song-search-form" aria-label="Song search">
-        <label className="search-query">
-          Search title, artist or album
-          <input type="search" maxLength={200} value={draft.q}
-            onChange={(event) => setDraft({ ...draft, q: event.target.value })} />
-        </label>
-        <label>
-          Artist
-          <input maxLength={200} value={draft.artist}
-            onChange={(event) => setDraft({ ...draft, artist: event.target.value })} />
-        </label>
-        <label>
-          Album
-          <input maxLength={200} value={draft.album}
-            onChange={(event) => setDraft({ ...draft, album: event.target.value })} />
-        </label>
-        <label>
-          Provider
-          <input maxLength={50} placeholder="Any provider" list="song-providers" value={draft.provider}
-            onChange={(event) => setDraft({ ...draft, provider: event.target.value })} />
-          <datalist id="song-providers"><option value="manual" /><option value="spotify" /></datalist>
-        </label>
-        <div className="search-actions">
-          <button className="button button-dark" type="submit">Search</button>
-          <button className="button button-outline" type="button" onClick={reset}>Clear filters</button>
-        </div>
-      </form>
-
-      <div className="search-controls">
-        <label>
-          Sort by
-          <select value={search.sort} onChange={(event) => setSearch({ ...search,
-            sort: event.target.value as SongSearch['sort'], page: 1 })}>
-            <option value="title">Title</option>
-            <option value="artist">Artist</option>
-            <option value="created_at">Date added</option>
-          </select>
-        </label>
-        <label>
-          Direction
-          <select value={search.order} onChange={(event) => setSearch({ ...search,
-            order: event.target.value as SongSearch['order'], page: 1 })}>
-            <option value="asc">Ascending</option>
-            <option value="desc">Descending</option>
-          </select>
-        </label>
-        <label>
-          Results per page
-          <select value={search.page_size} onChange={(event) => setSearch({ ...search,
-            page_size: Number(event.target.value), page: 1 })}>
-            {[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
-          </select>
-        </label>
-      </div>
-
-      <div aria-busy={loading}>
-        {loading && <p role="status">Loading songs…</p>}
-        {error && <div role="alert">
-          <p>{error}</p>
-          <button className="button button-outline" type="button" onClick={() => setSearch({ ...search })}>Retry</button>
-        </div>}
-        {data && <>
-          <p role="status" aria-live="polite" aria-atomic="true">
-            <span>{data.total} {data.total === 1 ? 'song' : 'songs'} found</span>
-            {data.total > 0 && <>
-              {' · '}
-              <span>{data.page <= data.total_pages
-                ? `Page ${data.page} of ${data.total_pages}`
-                : `Page ${data.page} is empty`}</span>
-            </>}
-          </p>
-          <p className="search-applied-filters">
-            <strong>Applied filters:</strong> {appliedFilters || 'None'}
-          </p>
-          {data.items.length === 0 ? <p>{data.total === 0
-            ? 'No songs match. Try changing your search or filters.'
-            : 'This page is empty. Return to a previous page or search again.'}</p> : (
-            <ul className="search-results" aria-label="Search results">
-              {data.items.map((song) => (
-                <li key={song.id}>
-                  <div className="search-song-info">
-                    <strong>{song.title}</strong>
-                    <span>{song.artist}</span>
-                    <span>{song.album ?? 'Album unknown'}</span>
-                  </div>
-                  <div className="search-song-meta">
-                    <span>{song.provider}</span>
-                    <span>{durationLabel(song.duration_ms ?? undefined)}</span>
-                    <span>Added <time dateTime={song.created_at}>{new Date(song.created_at).toLocaleDateString()}</time></span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>}
-      </div>
-      <nav className="search-pagination" aria-label="Search pagination">
-        <button className="button button-outline" type="button" disabled={loading || !!error || search.page <= 1}
-          onClick={() => setSearch({ ...search, page: search.page - 1 })}>Previous</button>
-        <button className="button button-outline" type="button"
-          disabled={!data || search.page >= data.total_pages || search.page >= 10_000}
-          onClick={() => setSearch({ ...search, page: search.page + 1 })}>Next</button>
-      </nav>
-      {data && search.page === 10_000 && data.total_pages > 10_000 && <p>Refine your filters to see more results.</p>}
+      <CatalogSearchForm
+        draft={draft}
+        search={search}
+        onDraftChange={changeDraft}
+        onSearchChange={changeSearch}
+        onSubmit={submit}
+        onReset={reset}
+      />
+      <CatalogSearchResults
+        data={currentResult?.data}
+        error={currentResult?.error}
+        loading={currentResult === null}
+        search={search}
+        appliedFilters={filterDescription(search)}
+        renderAction={songAction}
+        onRetry={() => setSearch({ ...search })}
+        onPageChange={(page) => changeSearch({ page })}
+      />
+      {top10Error && <p className="social-state" role="alert">{top10Error}</p>}
+      {actionMessage && <p className="social-state" role="status">{actionMessage}</p>}
+      {actionError && <p className="social-state" role="alert">{actionError}</p>}
     </section>
   )
 }

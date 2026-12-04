@@ -37,6 +37,9 @@ function homeServer() {
       profileReads += 1
       return json(profile)
     }
+    if (path === '/api/v1/profiles/7/top10' && method === 'GET') {
+      return json(profile.top10_entries ?? [])
+    }
     if (path === '/api/v1/friends' && method === 'GET') {
       return json([])
     }

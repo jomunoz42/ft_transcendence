@@ -100,27 +100,88 @@
   background: linear-gradient(145deg, #b99eb3, #5e526f);
 }
 
-.top10-search-song {
-  flex: 1;
+.top10-search-song,
+.top10-edit-song {
   min-width: 0;
 }
 
+.top10-search-song {
+  flex: 1;
+}
+
 .top10-search-song strong,
-.top10-search-song small {
+.top10-search-song small,
+.top10-edit-song strong,
+.top10-edit-song small {
   display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.top10-search-song strong {
+.top10-search-song strong,
+.top10-edit-song strong {
   font-size: 12px;
 }
 
-.top10-search-song small {
+.top10-search-song small,
+.top10-edit-song small {
   margin-top: 4px;
   color: var(--muted);
   font-size: 10px;
+}
+
+.top10-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.editor-hint {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.top10-edit-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-row-actions {
+  display: flex;
+  gap: 3px;
+}
+
+.editor-icon-button {
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.editor-icon-button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.editor-icon-button.remove-song {
+  color: #955b56;
+  font-size: 17px;
+}
+
+.editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 5px;
 }
 
 .empty-top10 {

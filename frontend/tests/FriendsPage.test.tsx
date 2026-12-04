@@ -24,7 +24,11 @@ function relationshipServer() {
     if (path === '/api/v1/friends/blocks') return json(state.blocked)
     if (path === '/api/v1/profiles') return json([
       { user_id: 1, display_name: 'Alice' },
-      { user_id: 2, display_name: 'Bob' },
+      {
+        user_id: 2,
+        display_name: 'Bob',
+        avatar_url: '/api/v1/avatars/2?v=bob',
+      },
       { user_id: 3, display_name: 'Carol' },
     ])
     if (state.failure === path) return json({ detail: 'Action failed' }, 409)
@@ -65,14 +69,34 @@ it('uses server blocks regardless of local storage and supports unblock and bloc
   const blocked = await screen.findByRole('heading', { name: 'Blocked users (1)' })
   const blockedSection = blocked.closest('section')!
   expect(within(blockedSection).getByText('Bob')).toBeTruthy()
+  expect(blockedSection.querySelector('img')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Add a friend' }))
+  await user.type(screen.getByRole('searchbox', { name: 'Search people to add by name' }), 'Bob')
+  const addFriendPanel = screen.getByRole('region', { name: 'Add a friend' })
+  let bobRow = within(addFriendPanel).getByText('Bob').closest('.friend-row')!
+  expect(bobRow.querySelector('img')).toBeNull()
+
   await user.click(within(blockedSection).getByRole('button', { name: 'Unblock' }))
   await screen.findByRole('heading', { name: 'Blocked users (0)' })
   expect(state.blocked).toEqual([])
-  await user.click(screen.getByRole('button', { name: 'Add a friend' }))
-  await user.type(screen.getByRole('searchbox', { name: 'Search people to add by name' }), 'Bob')
-  const bobRow = screen.getByText('Bob').closest('.friend-row')!
+
+  await waitFor(() => {
+    bobRow = within(addFriendPanel).getByText('Bob').closest('.friend-row')!
+    expect(bobRow.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/v1/avatars/2?v=bob',
+    )
+  })
+
   await user.click(within(bobRow as HTMLElement).getByRole('button', { name: 'Block' }))
-  await screen.findByRole('heading', { name: 'Blocked users (1)' })
+  const blockedAgain = await screen.findByRole('heading', { name: 'Blocked users (1)' })
+  const blockedAgainSection = blockedAgain.closest('section')!
+  expect(blockedAgainSection.querySelector('img')).toBeNull()
+
+  await waitFor(() => {
+    bobRow = within(addFriendPanel).getByText('Bob').closest('.friend-row')!
+    expect(bobRow.querySelector('img')).toBeNull()
+  })
   expect(window.localStorage.getItem('myplaylist-blocked-users-1')).toBe('[3]')
 })
 

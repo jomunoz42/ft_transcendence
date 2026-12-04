@@ -53,6 +53,50 @@
   line-height: 1.6;
 }
 
+.avatar-settings-preview {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.avatar-settings-preview p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.avatar-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.avatar-picker {
+  position: relative;
+}
+
+.avatar-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.avatar-settings-actions .button:disabled {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+}
+
+.avatar-settings-message {
+  margin-bottom: 0;
+}
+
 .settings-privacy-card {
   grid-column: 1 / -1;
 }

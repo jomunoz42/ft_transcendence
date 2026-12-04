@@ -36,33 +36,35 @@ function entry(id: number, rank: number) {
 
 function mockTop10Server(
   initialProfile: ProfileData,
-  addResponse: Response = json({ id: 2, rank: 2, song_id: 2 }),
+  addResponse: Response | Promise<Response> = json({ id: 2, rank: 2, song_id: 2 }),
 ) {
   let profileRequests = 0
   let added = false
 
-  const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
 
     if (url.pathname === '/api/v1/profiles/me') {
       profileRequests += 1
 
+      return json({ ...initialProfile, top10_entries: undefined })
+    }
+
+    if (url.pathname === '/api/v1/profiles/7/top10' && !init?.method) {
+
       if (added) {
-        return json({
-          ...initialProfile,
-          top10_entries: [
-            ...(initialProfile.top10_entries ?? []),
-            {
-              id: 2,
-              rank: 2,
-              song_id: 2,
-              song: spotifySong,
-            },
-          ],
-        })
+        return json([
+          ...(initialProfile.top10_entries ?? []),
+          {
+            id: 2,
+            rank: 2,
+            song_id: 2,
+            song: spotifySong,
+          },
+        ])
       }
 
-      return json(initialProfile)
+      return json(initialProfile.top10_entries ?? [])
     }
 
     if (url.pathname === '/api/v1/friends') {
@@ -73,9 +75,11 @@ function mockTop10Server(
       return json([spotifySong])
     }
 
-    if (url.pathname === '/api/v1/profiles/7/top10') {
-      added = addResponse.ok
-      return addResponse.clone()
+    if (url.pathname === '/api/v1/profiles/7/top10' && init?.method === 'POST') {
+      const response = await addResponse
+
+      added = response.ok
+      return response.clone()
     }
 
     throw new Error(`Unexpected URL: ${url}`)
@@ -99,6 +103,52 @@ function renderHome() {
 }
 
 describe('adding a song to the Top 10', () => {
+  it('disables adding while the Top 10 is loading', () => {
+    const fetch = vi.fn((input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'http://localhost').pathname
+
+      if (path === '/api/v1/friends') return Promise.resolve(json([]))
+
+      return new Promise<Response>(() => undefined)
+    })
+
+    vi.stubGlobal('fetch', fetch)
+    const view = renderHome()
+    const addButton = screen.getByRole<HTMLButtonElement>('button', {
+      name: /Add a song to your list/,
+    })
+
+    expect(addButton.disabled).toBe(true)
+    view.unmount()
+  })
+
+  it('keeps adding disabled when the Top 10 fails to load', async () => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'http://localhost').pathname
+
+      if (path === '/api/v1/profiles/me') {
+        return json({ detail: 'Profile unavailable' }, 503)
+      }
+      if (path === '/api/v1/profiles/7/top10') return json([])
+      if (path === '/api/v1/friends') return json([])
+
+      throw new Error(`Unexpected request: ${path}`)
+    })
+
+    vi.stubGlobal('fetch', fetch)
+    renderHome()
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Profile unavailable',
+    )
+    const addButton = screen.getByRole<HTMLButtonElement>('button', {
+      name: /Add a song to your list/,
+    })
+
+    expect(addButton.disabled).toBe(true)
+  })
+
   it('searches Spotify and adds the selected song to the first available rank', async () => {
     const server = mockTop10Server({
       display_name: 'Listener',
@@ -126,8 +176,11 @@ describe('adding a song to the Top 10', () => {
 
     await user.click(addButton)
 
-    const addCall = server.fetch.mock.calls.find(([input]) => {
-      return String(input).includes('/api/v1/profiles/7/top10')
+    const addCall = server.fetch.mock.calls.find(([input, init]) => {
+      return (
+        String(input).includes('/api/v1/profiles/7/top10') &&
+        init?.method === 'POST'
+      )
     })
     const init = addCall?.[1]
 
@@ -186,6 +239,33 @@ describe('adding a song to the Top 10', () => {
     })
     expect(screen.getByLabelText('Song or artist')).toBeTruthy()
     expect(server.profileRequestCount()).toBe(1)
+  })
+
+  it('disables cancel while an addition is pending', async () => {
+    const pendingAdd = new Promise<Response>(() => undefined)
+
+    mockTop10Server(
+      { display_name: 'Listener', top10_entries: [] },
+      pendingAdd,
+    )
+    const user = userEvent.setup()
+    const view = renderHome()
+
+    await user.click(await screen.findByRole('button', {
+      name: /Add a song to your list/,
+    }))
+    await user.type(screen.getByLabelText('Song or artist'), 'Night Drive')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await user.click(await screen.findByRole('button', {
+      name: 'Add Night Drive by Test Artist to your Top 10',
+    }))
+
+    await waitFor(() => {
+      const cancel = screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' })
+
+      expect(cancel.disabled).toBe(true)
+    })
+    view.unmount()
   })
 
   it('does not offer another song when all ten ranks are occupied', async () => {

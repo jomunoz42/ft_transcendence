@@ -19,6 +19,53 @@ export type FriendsPageData = RelationshipData & {
   profiles: DirectoryProfile[]
 }
 
+function addDirectoryDetails(
+  relationships: RelationshipData,
+  profiles: DirectoryProfile[],
+) {
+  const profilesById = new Map(
+    profiles.map((profile) => [profile.user_id, profile]),
+  )
+
+  function addDetails(items: DirectoryProfile[]) {
+    return items.map((item) => {
+      const profile = profilesById.get(item.user_id)
+
+      if (!profile) {
+        return item
+      }
+
+      return {
+        ...item,
+        ...profile,
+      }
+    })
+  }
+
+  return {
+    friends: addDetails(relationships.friends),
+    incoming: addDetails(relationships.incoming),
+    outgoing: addDetails(relationships.outgoing),
+    blocked: addDetails(relationships.blocked),
+  }
+}
+
+function hideBlockedAvatars(
+  profiles: DirectoryProfile[],
+  blockedUserIds: Set<number>,
+) {
+  return profiles.map((profile) => {
+    if (!blockedUserIds.has(profile.user_id)) {
+      return profile
+    }
+
+    return {
+      ...profile,
+      avatar_url: null,
+    }
+  })
+}
+
 export async function fetchRelationshipData(): Promise<RelationshipData> {
   const [friends, requests, blocks] = await Promise.all([
     api<ApiFriend[]>('/api/v1/friends'),
@@ -45,13 +92,25 @@ export async function fetchFriendsPageData(
   const otherProfiles = profiles.filter((profile) => {
     return profile.user_id !== currentUserId
   })
+  const blockedUserIds = new Set(
+    relationships.blocked.map((profile) => profile.user_id),
+  )
+  const visibleProfiles = hideBlockedAvatars(
+    otherProfiles,
+    blockedUserIds,
+  )
+  const visibleRelationships = {
+    ...relationships,
+    blocked: hideBlockedAvatars(relationships.blocked, blockedUserIds),
+  }
+  const detailedRelationships = addDirectoryDetails(
+    visibleRelationships,
+    visibleProfiles,
+  )
 
   return {
-    friends: relationships.friends,
-    incoming: relationships.incoming,
-    outgoing: relationships.outgoing,
-    blocked: relationships.blocked,
-    profiles: otherProfiles,
+    ...detailedRelationships,
+    profiles: visibleProfiles,
   }
 }
 

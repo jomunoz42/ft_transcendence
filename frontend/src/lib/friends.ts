@@ -4,11 +4,13 @@ export type DirectoryProfile = {
   user_id: number
   display_name: string
   bio?: string | null
+  avatar_url?: string | null
 }
 
 export type ApiFriend = {
   id: number
   display_name: string
+  avatar_url?: string | null
 }
 
 export type FriendRequests = {
@@ -50,6 +52,7 @@ export function convertFriends(
       user_id: friend.id,
       display_name: friend.display_name,
       bio: null,
+      avatar_url: friend.avatar_url,
     }
   })
 }

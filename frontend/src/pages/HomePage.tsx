@@ -1,20 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
+import HomeTop10Section from '../components/HomeTop10Section.tsx'
 import ProfileCard from '../components/ProfileCard.tsx'
 import ProfileComments from '../components/ProfileComments.tsx'
 import ProfileReactions from '../components/ProfileReactions.tsx'
-import SectionHeading from '../components/SectionHeading.tsx'
-import SongRows from '../components/SongRows.tsx'
-import Top10SongPicker from '../components/Top10SongPicker.tsx'
+import { api, getErrorMessage, type ProfileData, type User } from '../lib/api.ts'
 import {
-  api,
-  getErrorMessage,
-  type ProfileData,
-  type Top10Entry,
-  type User,
-} from '../lib/api.ts'
+  createTop10Draft,
+  moveTop10Draft,
+  saveTop10Draft,
+  type SongDraft,
+} from '../lib/top10Editor.ts'
+import { loadProfile } from '../lib/profileApi.ts'
 import {
-  addTop10Entry,
+  addSpotifyTop10Entry,
+  findSpotifyTop10Entry,
+  firstAvailableRank,
+  removeTop10Entry,
   type SpotifySong,
 } from '../lib/top10Api.ts'
 import type { PresenceStatus } from '../websocket/useWebSocket.ts'
@@ -26,22 +28,6 @@ type HomePageProps = {
   notificationRevision?: number
 }
 
-function firstAvailableRank(entries: Top10Entry[] = []) {
-  const usedRanks = new Set(entries.map((entry) => entry.rank))
-
-  for (let rank = 1; rank <= 10; rank += 1) {
-    if (!usedRanks.has(rank)) {
-      return rank
-    }
-  }
-
-  return null
-}
-
-function loadProfile(signal?: AbortSignal) {
-  return api<ProfileData>('/api/v1/profiles/me', { signal })
-}
-
 export default function HomePage({
   user,
   presenceStatus,
@@ -50,10 +36,16 @@ export default function HomePage({
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [editingTop10, setEditingTop10] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [draft, setDraft] = useState<SongDraft[]>([])
+  const [savingTop10, setSavingTop10] = useState(false)
+  const [removingSong, setRemovingSong] = useState(false)
   const [addingSong, setAddingSong] = useState(false)
   const [top10Message, setTop10Message] = useState('')
+  const [top10ActionError, setTop10ActionError] = useState('')
   const [friendCount, setFriendCount] = useState<number | null>(null)
+  const removeRequest = useRef<AbortController | null>(null)
 
   useEffect(() => {
     let active = true
@@ -79,44 +71,53 @@ export default function HomePage({
   }, [user.id, notificationRevision])
 
   useEffect(() => {
-    let cancelled = false
-    const request = new AbortController()
+    const controller = new AbortController()
 
-    void loadProfile(request.signal)
-      .then((loadedProfile) => {
-        if (!cancelled) {
-          setProfile(loadedProfile)
-          setError('')
-        }
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) {
-          setError(getErrorMessage(reason, 'Could not load your Top 10.'))
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      })
+    void loadProfile(user.id, controller.signal).then((loadedProfile) => {
+      if (!controller.signal.aborted) {
+        setProfile(loadedProfile)
+        setError('')
+      }
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted) {
+        setError(getErrorMessage(reason, 'Could not load your Top 10.'))
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false)
+    })
 
-    return () => {
-      cancelled = true
-      request.abort()
-    }
+    return () => controller.abort()
   }, [user, notificationRevision])
 
   async function refreshProfile() {
-    setProfile(await loadProfile())
+    setProfile(await loadProfile(user.id))
+  }
+
+  useEffect(() => () => removeRequest.current?.abort(), [])
+
+  function toggleTop10Editor() {
+    if (editingTop10) {
+      setEditingTop10(false)
+      return
+    }
+
+    setDraft(createTop10Draft(profile))
+    setTop10Message('')
+    setTop10ActionError('')
+    setPickerOpen(false)
+    setEditingTop10(true)
   }
 
   function openPicker() {
+    setEditingTop10(false)
     setTop10Message('')
+    setTop10ActionError('')
     setPickerOpen(true)
   }
 
   function closePicker() {
     setTop10Message('')
+    setTop10ActionError('')
     setPickerOpen(false)
   }
 
@@ -130,127 +131,159 @@ export default function HomePage({
 
     setAddingSong(true)
     setTop10Message('')
+    setTop10ActionError('')
 
     try {
-      await addTop10Entry(user.id, song, rank)
+      const created = await addSpotifyTop10Entry(user.id, song, rank)
 
-      const refreshedProfile = await loadProfile()
-      setProfile(refreshedProfile)
+      setProfile((currentProfile) => {
+        if (!currentProfile) return currentProfile
+
+        return {
+          ...currentProfile,
+          top10_entries: [
+            ...(currentProfile.top10_entries ?? []),
+            created,
+          ],
+        }
+      })
       setPickerOpen(false)
       setTop10Message(`${song.title} was added to your Top 10.`)
+
+      try {
+        const refreshedProfile = await loadProfile(user.id)
+
+        setProfile(refreshedProfile)
+      } catch (reason) {
+        setTop10ActionError(getErrorMessage(
+          reason,
+          'Could not refresh your Top 10 after adding the song.',
+        ))
+      }
     } catch (reason) {
-      setTop10Message(getErrorMessage(reason, 'Could not add this song.'))
+      setTop10ActionError(getErrorMessage(reason, 'Could not add this song.'))
     } finally {
       setAddingSong(false)
     }
   }
 
-  function renderMessage() {
-    if (!top10Message) {
-      return null
-    }
-
-    return (
-      <p className="social-state" role="status">
-        {top10Message}
-      </p>
-    )
-  }
-
-  function renderTop10Content() {
-    if (pickerOpen) {
-      return (
-        <>
-          <Top10SongPicker
-            adding={addingSong}
-            onSelect={addSong}
-          />
-          {renderMessage()}
-        </>
-      )
-    }
-
-    if (loading) {
-      return (
-        <p className="social-state">
-          Loading your Top 10…
-        </p>
-      )
-    }
-
-    if (error) {
-      return (
-        <p
-          className="social-state"
-          role="alert"
-        >
-          {error}
-        </p>
-      )
-    }
-
-    const entries = profile?.top10_entries
-
-    if (entries && entries.length > 0) {
-      return <SongRows entries={entries} />
-    }
-
-    return (
-      <div className="empty-top10">
-        <p className="social-state">
-          Your Top 10 is empty. Add the songs you love.
-        </p>
-      </div>
-    )
-  }
-
-  function renderTop10Actions() {
-    if (pickerOpen) {
-      return null
-    }
-
+  function spotifySongInTop10(song: SpotifySong) {
     const entries = profile?.top10_entries ?? []
 
-    return (
-      <>
-        {entries.length < 10 && (
-          <button
-            className="add-song"
-            type="button"
-            disabled={loading || Boolean(error)}
-            onClick={openPicker}
-          >
-            ＋ <span>Add a song to your list</span>
-          </button>
-        )}
-
-        {renderMessage()}
-      </>
-    )
+    return Boolean(findSpotifyTop10Entry(entries, song))
   }
 
-  const pickerAction = pickerOpen ? (
-    <button
-      className="text-button"
-      type="button"
-      disabled={addingSong}
-      onClick={closePicker}
-    >
-      Cancel
-    </button>
-  ) : undefined
+  async function removeSong(index: number) {
+    const song = draft[index]
+
+    if (!song || removingSong) return
+
+    const controller = new AbortController()
+    removeRequest.current = controller
+    setRemovingSong(true)
+    setTop10Message('')
+    setTop10ActionError('')
+
+    try {
+      await removeTop10Entry(user.id, song.entryId, controller.signal)
+
+      if (!controller.signal.aborted) {
+        const remainingDraft = draft.filter((entry) => {
+          return entry.entryId !== song.entryId
+        })
+
+        setDraft(remainingDraft)
+        setProfile((currentProfile) => {
+          if (!currentProfile) return currentProfile
+
+          const entries = currentProfile.top10_entries ?? []
+
+          return {
+            ...currentProfile,
+            top10_entries: entries.filter((entry) => {
+              return entry.id !== song.entryId
+            }),
+          }
+        })
+        setTop10Message('Song removed from your Top 10.')
+      }
+
+      try {
+        const refreshedProfile = await loadProfile(user.id, controller.signal)
+
+        if (!controller.signal.aborted) {
+          setProfile(refreshedProfile)
+          setDraft(createTop10Draft(refreshedProfile))
+        }
+      } catch (reason) {
+        if (!controller.signal.aborted) {
+          setTop10ActionError(getErrorMessage(
+            reason,
+            'Could not refresh your Top 10 after removing the song.',
+          ))
+        }
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setTop10ActionError(getErrorMessage(reason, 'Could not remove this song.'))
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        removeRequest.current = null
+        setRemovingSong(false)
+      }
+    }
+  }
+
+  function moveSong(index: number, direction: -1 | 1) {
+    setDraft((currentDraft) => {
+      return moveTop10Draft(currentDraft, index, direction)
+    })
+  }
+
+  async function saveTop10(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSavingTop10(true)
+    setTop10Message('')
+
+    const result = await saveTop10Draft(user.id, profile, draft)
+
+    if (result.profile) {
+      setProfile(result.profile)
+      setDraft(createTop10Draft(result.profile))
+    }
+    if (result.error) {
+      setTop10Message(result.error)
+    } else {
+      setEditingTop10(false)
+      setTop10Message('Top 10 saved.')
+    }
+    setSavingTop10(false)
+  }
 
   return (
     <div className="home-grid">
-      <section className="card top10-card">
-        <SectionHeading
-          title="Your Top 10"
-          action={pickerAction}
-        />
-
-        {renderTop10Content()}
-        {renderTop10Actions()}
-      </section>
+      <HomeTop10Section
+        profile={profile}
+        loading={loading}
+        error={error}
+        editing={editingTop10}
+        pickerOpen={pickerOpen}
+        draft={draft}
+        saving={savingTop10}
+        removing={removingSong}
+        adding={addingSong}
+        message={top10Message}
+        actionError={top10ActionError}
+        onToggleEditor={toggleTop10Editor}
+        onOpenPicker={openPicker}
+        onClosePicker={closePicker}
+        onSelectSong={addSong}
+        isSongSelected={spotifySongInTop10}
+        onSubmit={saveTop10}
+        onMoveSong={moveSong}
+        onRemoveSong={removeSong}
+      />
 
       <aside className="right-rail">
         <ProfileCard
