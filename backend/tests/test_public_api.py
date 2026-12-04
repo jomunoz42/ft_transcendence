@@ -129,15 +129,38 @@ def test_invalid_key_does_not_allocate_bucket():
         assert len(_buckets) == before
 
 
-def test_rate_limit_exact_threshold(alice_key):
-    """Exactly MAX_REQUESTS succeed, then the next request gets 429."""
-    _, key, _ = alice_key
-    headers = {"Authorization": f"Bearer {key}"}
+def test_concurrent_rate_limit_threshold():
+    """Multiple threads hitting the rate limiter — exactly MAX_REQUESTS succeed, rest get 429."""
+    import concurrent.futures
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from app.auth.rate_limit import _buckets, _lock, rate_limit
+
+    fake_user = SimpleNamespace(id=999_999)
     limit = 5
-    with patch("app.auth.rate_limit.MAX_REQUESTS", limit):
-        codes = [browser().get(f"{PUBLIC}/profiles", headers=headers).status_code for _ in range(limit + 3)]
-    assert codes[:limit] == [200] * limit
-    assert all(c == 429 for c in codes[limit:])
+    total = 20
+
+    # Clean slate for this fake user
+    with _lock:
+        _buckets.pop(fake_user.id, None)
+
+    def attempt():
+        try:
+            with patch("app.auth.rate_limit.MAX_REQUESTS", limit):
+                rate_limit(user=fake_user)
+            return 200
+        except HTTPException:
+            return 429
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=total) as pool:
+        codes = list(pool.map(lambda _: attempt(), range(total)))
+
+    assert codes.count(200) == limit
+    assert codes.count(429) == total - limit
+
+    # Clean up
+    with _lock:
+        _buckets.pop(fake_user.id, None)
 
 
 # --- GET /profiles ---
