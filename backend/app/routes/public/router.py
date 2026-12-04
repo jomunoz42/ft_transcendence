@@ -1,7 +1,7 @@
 """Public API endpoints — authenticated via API key, rate-limited."""
 
 import copy
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
@@ -43,9 +43,16 @@ class ProfileListResponse(BaseModel):
     total_pages: int
 
 
+class PublicTop10Add(BaseModel):
+    """Public API request to add a song to the top 10. Song must already exist in the catalog."""
+    song_id: int
+    rank: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+
 ERROR_401 = {"description": "Missing or invalid API key"}
 ERROR_403 = {"description": "Forbidden"}
 ERROR_404 = {"description": "Not found"}
+ERROR_429 = {"description": "Rate limit exceeded"}
 
 router = APIRouter(dependencies=[Depends(rate_limit)], tags=["Public API"])
 
@@ -100,20 +107,14 @@ def public_openapi(request: Request):
                 before = len(needed)
                 _collect_refs(all_schemas[name], needed)
                 changed = changed or len(needed) > before
-    hidden = {"HTTPValidationError", "ValidationError"}
     if all_schemas:
-        full["components"]["schemas"] = {k: v for k, v in all_schemas.items() if k in needed and k not in hidden}
-    # Drop the auto-generated 422 responses
-    for ops in full["paths"].values():
-        for op in ops.values():
-            if isinstance(op, dict):
-                op.get("responses", {}).pop("422", None)
+        full["components"]["schemas"] = {k: v for k, v in all_schemas.items() if k in needed}
     return JSONResponse(full)
 
 
 # --- Profiles ---
 
-@router.get("/profiles", response_model=ProfileListResponse, responses={401: ERROR_401})
+@router.get("/profiles", response_model=ProfileListResponse, responses={401: ERROR_401, 429: ERROR_429})
 def list_profiles(
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -132,13 +133,13 @@ def list_profiles(
     }
 
 
-@router.get("/profiles/me", response_model=ProfileResponse, responses={401: ERROR_401})
+@router.get("/profiles/me", response_model=ProfileResponse, responses={401: ERROR_401, 429: ERROR_429})
 def get_my_profile(session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     profile = read_profile(profile_id=user.profile.id, session=session)
     return _profile(profile)
 
 
-@router.get("/profiles/{user_id}", response_model=ProfileResponse, responses={401: ERROR_401, 404: ERROR_404})
+@router.get("/profiles/{user_id}", response_model=ProfileResponse, responses={401: ERROR_401, 404: ERROR_404, 429: ERROR_429})
 def get_profile(user_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     target = read_user(user_id=user_id, session=session)
     if not target or target.deleted_at is not None:
@@ -153,7 +154,7 @@ def get_profile(user_id: int, session: Session = Depends(get_session), user: Use
 
 # --- Song Search ---
 
-@router.get("/search/songs", response_model=SongSearchResponse, responses={401: ERROR_401})
+@router.get("/search/songs", response_model=SongSearchResponse, responses={401: ERROR_401, 429: ERROR_429})
 def search_song_catalog(params: Annotated[SongSearchParams, Query()],
                         session: Session = Depends(get_session),
                         user: User = Depends(api_key_user)):
@@ -165,22 +166,20 @@ def search_song_catalog(params: Annotated[SongSearchParams, Query()],
 
 # --- Top 10 (own) ---
 
-@router.get("/profiles/me/top10", response_model=list[Top10EntryResponse], responses={401: ERROR_401})
+@router.get("/profiles/me/top10", response_model=list[Top10EntryResponse], responses={401: ERROR_401, 429: ERROR_429})
 def get_my_top10(session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     return read_top10s(user_id=user.id, session=session)
 
 
-@router.post("/profiles/me/top10", response_model=Top10EntryResponse, responses={401: ERROR_401, 422: {"description": "song_id is required"}})
-def add_top10(req: Top10Add, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
-    if req.song_id is None:
-        raise errors.HTTP_422_UNPROCESSABLE_CONTENT
-    entry = create_top10(user_id=user.id, data=req, session=session)
+@router.post("/profiles/me/top10", response_model=Top10EntryResponse, responses={401: ERROR_401, 429: ERROR_429})
+def add_top10(req: PublicTop10Add, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
+    entry = create_top10(user_id=user.id, data=Top10Add(song_id=req.song_id, rank=req.rank), session=session)
     session.commit()
     session.refresh(entry)
     return entry
 
 
-@router.put("/profiles/me/top10/{top10_id}", response_model=Top10EntryResponse, responses={401: ERROR_401})
+@router.put("/profiles/me/top10/{top10_id}", response_model=Top10EntryResponse, responses={401: ERROR_401, 429: ERROR_429})
 def edit_top10(top10_id: int, req: Top10Update, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     entry = update_top10(user_id=user.id, top10_id=top10_id, data=req, session=session)
     session.commit()
@@ -188,7 +187,7 @@ def edit_top10(top10_id: int, req: Top10Update, session: Session = Depends(get_s
     return entry
 
 
-@router.delete("/profiles/me/top10/{top10_id}", responses={401: ERROR_401})
+@router.delete("/profiles/me/top10/{top10_id}", responses={401: ERROR_401, 429: ERROR_429})
 def remove_top10(top10_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     delete_top10(user_id=user.id, top10_id=top10_id, session=session)
     session.commit()
@@ -197,7 +196,7 @@ def remove_top10(top10_id: int, session: Session = Depends(get_session), user: U
 
 # --- Top 10 (others) ---
 
-@router.get("/profiles/{user_id}/top10", response_model=list[Top10EntryResponse], responses={401: ERROR_401, 403: ERROR_403, 404: ERROR_404})
+@router.get("/profiles/{user_id}/top10", response_model=list[Top10EntryResponse], responses={401: ERROR_401, 403: ERROR_403, 404: ERROR_404, 429: ERROR_429})
 def get_top10(user_id: int, session: Session = Depends(get_session), user: User = Depends(api_key_user)):
     target = read_user(user_id=user_id, session=session)
     if not target or target.deleted_at is not None:

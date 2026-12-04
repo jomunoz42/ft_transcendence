@@ -51,3 +51,6 @@ sandbox.ipynb
 
 # Local Caddy certificate export
 /caddy-root.crt
+
+# ai
+.claude

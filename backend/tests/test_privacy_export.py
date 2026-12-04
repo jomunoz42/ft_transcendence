@@ -10,8 +10,9 @@ from sqlalchemy import select
 
 from app.auth.constants import SESSION_COOKIE_NAME
 from app.auth.sessions import start_session
+from app.crud.api_key import create_api_key
 from app.db.models import (
-    Avatar, Block, Friendship, Message, Notification, OAuthAccount, Profile, Song, Top10Comment,
+    ApiKey, Avatar, Block, Friendship, Message, Notification, OAuthAccount, Profile, Song, Top10Comment,
     Top10Entry, Top10Reaction, User,
 )
 from app.mail import MailDeliveryError, get_mailer
@@ -276,6 +277,48 @@ def test_export_lists_only_this_users_linked_oauth_accounts(session, client, mai
     ] == [{"provider": "42", "provider_id": "1001"}]
     assert set(exported["oauth_accounts"][0]) == {"provider", "provider_id", "created_at"}
     assert exported["oauth_accounts"][0]["created_at"]
+
+
+def test_export_includes_api_key_metadata_without_secrets(session, client, mailer):
+    alice = make_user(session, "alice@privacy.test", "Alice")
+    bob = make_user(session, "bob@privacy.test", "Bob")
+    alice_key, alice_raw = create_api_key(session, alice.id, "Alice's key")
+    bob_key, bob_raw = create_api_key(session, bob.id, "Bob's key")
+    log_in(session, client, alice)
+
+    exported = client.post(URL).json()
+
+    assert len(exported["api_keys"]) == 1
+    key_data = exported["api_keys"][0]
+    assert key_data["id"] == alice_key.id
+    assert key_data["label"] == "Alice's key"
+    assert set(key_data) == {"id", "label", "created_at", "last_used_at", "revoked_at"}
+    assert key_data["created_at"]
+    body = client.post(URL).text
+    assert alice_raw not in body
+    assert bob_raw not in body
+    assert "key_hash" not in body
+    assert "Bob's key" not in body
+
+
+def test_deleted_user_api_keys_are_cascaded_and_fail_auth(session, client, mailer):
+    from app.auth.api_key import api_key_user
+    from app.auth.sessions import _hash
+    alice = make_user(session, "alice@privacy.test", "Alice")
+    api_key, raw_key = create_api_key(session, alice.id, "doomed key")
+    key_id = api_key.id
+    session.commit()
+
+    # Delete Alice
+    session.delete(alice)
+    session.commit()
+
+    # Key row should be gone (CASCADE)
+    assert session.get(ApiKey, key_id) is None
+    # Key hash should not resolve
+    assert session.scalar(
+        __import__("sqlalchemy").select(ApiKey).where(ApiKey.key_hash == _hash(raw_key))
+    ) is None
 
 
 def test_email_failure_still_returns_export_without_logging_sensitive_details(session, client, mailer, caplog):

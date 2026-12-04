@@ -33,7 +33,7 @@ def rate_limit(user: User = Depends(api_key_user)) -> None:
         bucket.append(now)
         _buckets[user.id] = bucket
 
-        # Prune empty buckets to avoid unbounded growth
-        empty = [k for k, v in _buckets.items() if not v]
-        for k in empty:
+        # Evict buckets whose newest timestamp is outside the window
+        stale = [k for k, v in _buckets.items() if v[-1] <= cutoff]
+        for k in stale:
             del _buckets[k]
