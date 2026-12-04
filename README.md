@@ -1,6 +1,4 @@
-*This project has been created as part of the 42 curriculum by [João's 42 login], [Victor's 42 login], [André's 42 login], [Pedro's 42 login].*
-
-<!-- Confirm the four exact school logins before submission; GitHub names are not evidence of school logins. -->
+*This project has been created as part of the 42 curriculum by jomunoz, vibarre, andcarva, pbongiov.*
 
 # ft_transcendence
 
@@ -29,12 +27,12 @@ role assignments and responsibilities must be confirmed by the team; the
 original [project worksheet](docs/GROUP_PROJECT_PLAN.md) explicitly marked
 its proposed ownership and roles as undecided.
 
-| Member (Git identity) | Verified development responsibility | Formal role(s) |
+| Member (42 login; Git identity) | Verified development responsibility | Formal role(s) |
 | --- | --- | --- |
-| João Muñoz (`Joao Munoz` / `João Muñoz`) | WebSocket transport, operations, privacy, search, messaging backend and acceptance documentation | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
-| Victor (`vickydebondi`) | Backend/API foundation, songs and Top 10, Public API | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
-| André Lencart (`andrelencart`) | Data model and migrations, authentication, profiles and social rules | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
-| Pedro Louzada | React interface, authentication, friends, chat, avatars and notifications | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
+| João Muñoz (`jomunoz`; Git: `Joao Munoz` / `João Muñoz`) | WebSocket transport, operations, privacy, search, messaging backend and acceptance documentation | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
+| Victor (`vibarre`; Git: `vickydebondi`) | Backend/API foundation, songs and Top 10, Public API | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
+| André Lencart (`andcarva`; Git: `andrelencart`) | Data model and migrations, authentication, profiles and social rules | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
+| Pedro Louzada (`pbongiov`; Git: `Pedro Louzada`) | React interface, authentication, friends, chat, avatars and notifications | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
 
 The subject requires named Product Owner, Project Manager/Scrum Master and
 Technical Lead/Architect roles with their actual responsibilities. The team
