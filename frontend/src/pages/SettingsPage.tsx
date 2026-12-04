@@ -37,6 +37,7 @@ export default function SettingsPage({
   const [bio, setBio] = useState('')
   const [isTop10Public, setIsTop10Public] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [profileReady, setProfileReady] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
 
   useEffect(() => {
@@ -68,6 +69,7 @@ export default function SettingsPage({
         setAvatarUrl(profile.avatar_url)
         setBio(loadedBio)
         setIsTop10Public(top10IsPublic)
+        setProfileReady(true)
       } catch (error) {
         if (cancelled) {
           return
@@ -90,6 +92,8 @@ export default function SettingsPage({
   }, [])
 
   async function saveProfile() {
+    if (!profileReady) return
+
     const nextDisplayName = displayName.trim()
 
     if (!nextDisplayName) {
@@ -180,6 +184,7 @@ export default function SettingsPage({
 
           <input
             value={displayName}
+            disabled={!profileReady}
             maxLength={100}
             required
             aria-describedby={saveMessageId}
@@ -194,6 +199,7 @@ export default function SettingsPage({
 
           <textarea
             value={bio}
+            disabled={!profileReady}
             rows={3}
             maxLength={5000}
             onChange={(event) => {
@@ -205,7 +211,7 @@ export default function SettingsPage({
         <button
           className="button button-dark"
           type="button"
-          disabled={saving}
+          disabled={saving || !profileReady}
           onClick={() => {
             void saveProfile()
           }}
@@ -239,6 +245,7 @@ export default function SettingsPage({
 
           <input
             type="checkbox"
+            disabled={!profileReady}
             checked={isTop10Public}
             onChange={(event) => {
               setIsTop10Public(event.target.checked)
