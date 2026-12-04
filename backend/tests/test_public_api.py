@@ -103,6 +103,31 @@ def test_rate_limit_returns_429(alice_key):
         assert "Retry-After" in res.headers
 
 
+def test_rate_limit_expires_after_window(alice_key):
+    """After the window passes, requests succeed again."""
+    _, key, _ = alice_key
+    headers = {"Authorization": f"Bearer {key}"}
+    with patch("app.auth.rate_limit.MAX_REQUESTS", 2):
+        for _ in range(2):
+            browser().get(f"{PUBLIC}/profiles", headers=headers)
+        assert browser().get(f"{PUBLIC}/profiles", headers=headers).status_code == 429
+        # Simulate window expiry by clearing buckets
+        from app.auth.rate_limit import _buckets, _lock
+        with _lock:
+            _buckets.clear()
+        assert browser().get(f"{PUBLIC}/profiles", headers=headers).status_code == 200
+
+
+def test_invalid_key_does_not_allocate_bucket():
+    """An invalid key returns 401 without creating a rate-limit bucket."""
+    from app.auth.rate_limit import _buckets, _lock
+    with _lock:
+        before = len(_buckets)
+    browser().get(f"{PUBLIC}/profiles", headers={"Authorization": "Bearer invalid-key"})
+    with _lock:
+        assert len(_buckets) == before
+
+
 # --- GET /profiles ---
 
 def test_list_profiles(alice_key):
@@ -229,15 +254,19 @@ def test_private_top10_not_visible_to_others(alice_key):
 
 # --- Block checks ---
 
-def test_blocked_user_sees_default_avatar_in_profile_list(alice_key):
-    """In the directory, blocked pairs see the default avatar, not the custom one."""
-    alice_client, alice_api_key, alice_id = alice_key
-    # Upload a custom avatar for Alice
+@pytest.mark.parametrize("direction", ["blocker_sees_blocked", "blocked_sees_blocker"])
+def test_blocked_user_sees_default_avatar_in_profile_list(alice_key, direction):
+    """In the directory, both block directions see the default avatar."""
     import io
     from PIL import Image
+    alice_client, alice_api_key, alice_id = alice_key
+
+    # Upload a custom avatar for Alice
     buf = io.BytesIO()
     Image.new("RGB", (64, 64), (200, 50, 50)).save(buf, "PNG")
-    alice_client.put(f"{API}/profiles/me/avatar", files={"file": ("a.png", buf.getvalue(), "image/png")})
+    upload_res = alice_client.put(f"{API}/profiles/me/avatar", files={"file": ("a.png", buf.getvalue(), "image/png")})
+    assert upload_res.status_code == 200
+    assert upload_res.json()["avatar_url"] != "/api/v1/avatars/default"
 
     # Register Bob and get his API key
     b = browser()
@@ -246,14 +275,20 @@ def test_blocked_user_sees_default_avatar_in_profile_list(alice_key):
     bob_id = b.get(f"{API}/auth/me").json()["id"]
     bob_key = b.post(f"{API}/api-keys", json={"label": "bob key"}).json()["key"]
 
-    # Alice blocks Bob
-    alice_client.post(f"/api/v1/friends/block/{bob_id}")
+    # Block in the requested direction
+    if direction == "blocker_sees_blocked":
+        # Bob blocks Alice — Bob should see Alice's avatar as default
+        b.post(f"/api/v1/friends/block/{alice_id}")
+        viewer_key, target_id = bob_key, alice_id
+    else:
+        # Alice blocks Bob — Bob should see Alice's avatar as default
+        alice_client.post(f"/api/v1/friends/block/{bob_id}")
+        viewer_key, target_id = bob_key, alice_id
 
-    # Bob lists profiles — Alice's avatar should be the default
-    res = browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {bob_key}"})
+    res = browser().get(f"{PUBLIC}/profiles", headers={"Authorization": f"Bearer {viewer_key}"})
     assert res.status_code == 200
-    alice_item = next(p for p in res.json()["items"] if p["user_id"] == alice_id)
-    assert alice_item["avatar_url"] == "/api/v1/avatars/default"
+    target_item = next(p for p in res.json()["items"] if p["user_id"] == target_id)
+    assert target_item["avatar_url"] == "/api/v1/avatars/default"
 
 
 def test_blocked_user_cannot_see_profile(alice_key):

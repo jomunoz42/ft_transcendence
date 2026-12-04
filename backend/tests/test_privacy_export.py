@@ -42,6 +42,10 @@ class RecordingMailer:
     def __init__(self, fail=False):
         self.fail = fail
         self.recipients = []
+        self.messages = []
+
+    def send(self, recipient, subject, body):
+        self.messages.append((recipient, subject, body))
 
     def send_export_confirmation(self, recipient):
         self.recipients.append(recipient)
@@ -301,24 +305,38 @@ def test_export_includes_api_key_metadata_without_secrets(session, client, maile
     assert "Bob's key" not in body
 
 
-def test_deleted_user_api_keys_are_cascaded_and_fail_auth(session, client, mailer):
-    from app.auth.api_key import api_key_user
-    from app.auth.sessions import _hash
+def test_deleted_user_api_keys_are_cascaded_and_fail_auth(session, client, mailer, monkeypatch):
+    import re
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("PRIVACY_TOKEN_SECRET", "test-deletion-secret-long-enough-for-codec")
     alice = make_user(session, "alice@privacy.test", "Alice")
     api_key, raw_key = create_api_key(session, alice.id, "doomed key")
     key_id = api_key.id
-    session.commit()
+    log_in(session, client, alice)
 
-    # Delete Alice
-    session.delete(alice)
-    session.commit()
+    # Verify key works before deletion
+    b = TestClient(app, base_url="https://testserver")
+    res = b.get("/api/public/v1/profiles", headers={"Authorization": f"Bearer {raw_key}"})
+    assert res.status_code == 200
+
+    # Real GDPR deletion flow
+    requested = client.post("/api/v1/privacy/deletion-request")
+    assert requested.status_code == 202
+    match = re.search(r"confirm deletion:\n\n([A-Za-z0-9_.-]+)\n\n", mailer.messages[-1][2])
+    assert match is not None
+    confirmed = client.post(
+        "/api/v1/privacy/deletion-confirm",
+        json={"token": match.group(1), "confirmation": "DELETE"},
+    )
+    assert confirmed.status_code == 204
 
     # Key row should be gone (CASCADE)
+    session.expire_all()
     assert session.get(ApiKey, key_id) is None
-    # Key hash should not resolve
-    assert session.scalar(
-        __import__("sqlalchemy").select(ApiKey).where(ApiKey.key_hash == _hash(raw_key))
-    ) is None
+
+    # Old key returns 401 via HTTP
+    res = b.get("/api/public/v1/profiles", headers={"Authorization": f"Bearer {raw_key}"})
+    assert res.status_code == 401
 
 
 def test_email_failure_still_returns_export_without_logging_sensitive_details(session, client, mailer, caplog):
