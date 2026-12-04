@@ -7,18 +7,20 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.api_key import api_key_user
 from app.auth.rate_limit import rate_limit
 from app.crud.comment import can_interact
+from app.crud.avatar import DEFAULT_URL
 from app.crud.friendship import is_blocked
 from app.crud.profile import read_profile
 from app.crud.song import search_songs
 from app.crud.top10 import Top10Add, Top10Update, create_top10, read_top10s, update_top10, delete_top10
 from app.crud.user import read_user
 from app.db import get_session, _profile
-from app.db.models import Profile, User
+from app.db.models import Block, Profile, User
 from app.routes.v1.search import SongSearchParams, SongSearchResponse
 from app.routes.v1.top10s import Top10EntryResponse
 from app import errors
@@ -121,11 +123,21 @@ def list_profiles(
     session: Session = Depends(get_session),
     user: User = Depends(api_key_user),
 ):
+    me = user.id
+    rows = session.execute(select(Block.blocker_id, Block.blocked_id).where(
+        or_(Block.blocker_id == me, Block.blocked_id == me))).all()
+    hidden = {uid for row in rows for uid in row} - {me}
     query = session.query(Profile).join(User).filter(User.deleted_at.is_(None))
     total = query.count()
     profiles = query.order_by(Profile.id).offset((page - 1) * page_size).limit(page_size).all()
+    items = []
+    for p in profiles:
+        item = _profile(p)
+        if p.user_id in hidden:
+            item["avatar_url"] = DEFAULT_URL
+        items.append(item)
     return {
-        "items": [_profile(p) for p in profiles],
+        "items": items,
         "page": page,
         "page_size": page_size,
         "total": total,
