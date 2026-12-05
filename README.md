@@ -31,7 +31,7 @@ its proposed ownership and roles as undecided.
 | --- | --- | --- |
 | João Muñoz (`jomunoz`; Git: `Joao Munoz` / `João Muñoz`) | WebSocket transport, operations, privacy, search, messaging backend and acceptance documentation | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
 | Victor (`vibarre`; Git: `vickydebondi`) | Backend/API foundation, songs and Top 10, Public API | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
-| André Lencart (`andcarva`; Git: `andrelencart`) | Data model and migrations, authentication, profiles and social rules | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
+| André Lencart (`andcarva`; Git: `andrelencart`) | Data model and migrations, authentication, profiles and social rules | Technical Lead; Developer |
 | Pedro Louzada (`pbongiov`; Git: `Pedro Louzada`) | React interface, authentication, friends, chat, avatars and notifications | Developer; PO/PM/Tech Lead assignment **awaits team confirmation** |
 
 The subject requires named Product Owner, Project Manager/Scrum Master and
@@ -290,7 +290,7 @@ The rules above are enforced by PostgreSQL itself (unique indexes, `CHECK` const
 | Friendships and blocking | Search people, request/accept/remove friends, block users, and display online status. | André (social rules); Pedro (friends UI); João (presence transport) |
 | Private messages | Friends-only chat with persisted history, pagination and live refresh; blocks and unfriend restrict sending. | João (backend and initial UI); Pedro (chat improvements) |
 | Comments and reactions | Create/edit/delete comments and like/dislike other users' Top 10 lists. | Victor (Top 10 interaction backend); João (frontend controls); André (social model and validation) |
-| Notifications | Persist and display friend, comment, reaction and message events with unread/read state and WebSocket refresh. | André (backend events); Pedro (notification center); João (real-time transport) |
+| Notifications | Persist and display friend, comment, reaction and message events with unread/read state and WebSocket refresh. | João (backend events and real-time transport); Pedro (notification center) |
 | Song discovery | Spotify provider search and authenticated saved-catalog filters, sorting and pagination. | Victor (Spotify and catalog identity); João (advanced catalog search); Pedro (search UI) |
 | Privacy and legal content | Version 7 JSON export, emailed deletion challenge, confirmed hard deletion, Privacy Policy and Terms screens. | João (privacy flow, export and legal revision); André (OAuth/avatar data models); Pedro (settings and legal UI); Victor (API-key export metadata) |
 | Secured Public API | Hashed, revocable keys; 60 requests/minute/user; versioned profile, song search and Top 10 endpoints; filtered OpenAPI docs. | Victor |
@@ -332,7 +332,7 @@ notification module is excluded from all totals.
 | --- | --- | --- |
 | João Muñoz | WebSocket lifecycle, presence, monitoring, HTTPS/Compose, privacy export/deletion, advanced search, sensitive logging, messaging backend/initial UI, Tailwind compliance, Top 10 interaction UI and acceptance documentation. | The original access logs exposed query values; PR #86 filters Uvicorn and Caddy logs and adds process-level regression tests. Privacy export was reconciled with merged OAuth/avatar/API-key data through version 7. See [privacy evidence](docs/privacy-acceptance.md). |
 | Victor | Backend/API foundation, songs and Top 10, Spotify search, catalog identity fixes and the secured Public API. | Adding an existing catalog song once created a duplicate row; merged issue #102 fixes preserve its provider and song ID. Public API review added concurrency/rate-limit tests. Personal challenge framing needs Victor's confirmation. |
-| André Lencart | SQLAlchemy models and Alembic migrations, password/session security, settings validation, social rules, avatar backend and 42 OAuth. | OAuth migrations were reordered after messages/avatars; PRs #99/#100 corrected credential-change security and stale stored presence. See [design notes](docs/andre_docs_code/README.md). Personal challenge framing needs André's confirmation. |
+| André Lencart | PostgreSQL schema, SQLAlchemy models and Alembic migrations, authentication (Argon2 passwords, cookie sessions, login lockout, settings), 42 OAuth backend, friendship and blocking rules, profile and avatar backend, and backend integration tests. | **Simultaneous requests:** two changes at the same time could break data; database row locks make them wait their turn.<br>**Duplicate friendships:** two users asking each other created two rows; a unique index keeps one row per pair.<br>**Login lockout:** failed logins must be counted even when refused; a test sends wrong passwords in parallel to prove it. |
 | Pedro Louzada | React MyPlaylist interface, authentication, friends, notifications, chat improvements, Top 10/search UI and avatar controls. | PR #118 addressed blocked-avatar URL exposure and refreshed directory state after relationship changes; issue #89 browser acceptance records the result. Personal challenge framing needs Pedro's confirmation. |
 
 These are repository-observed technical problems and solutions. Each member
@@ -598,6 +598,10 @@ more examples.
   [privacy operations](docs/privacy-operations.md),
   [messaging contract](docs/private-messaging.md) and
   [monitoring guide](monitoring/README.md).
+- Authentication: [42 API documentation](https://api.intra.42.fr/apidoc),
+  [RFC 6749 – OAuth 2.0](https://datatracker.ietf.org/doc/html/rfc6749),
+  [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+  and [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie).
 
 These are references for understanding and maintaining the implementation.
 The team should confirm any further articles or tutorials it used.
@@ -608,6 +612,12 @@ OpenAI Codex assisted with drafting this README by comparing the subject,
 correction sheet, Git history, merged code and acceptance records, then
 organizing the verified facts and identifying unresolved claims. The author
 reviewed the generated text against those sources and checked the final diff.
+
+Claude Code (Anthropic) assisted with test-first work on the database,
+authentication and social backend, pull request reviews, documentation drafts
+and code explanations. Every change was approved before use, then checked with
+the backend test suite and a teammate's review.
+
 The [team contributing rules](docs/CONTRIBUTING.md) also mention reviewing
 possible issues flagged by a contributor's AI. **Team confirmation required:**
 name any other tools actually used, the tasks and project parts each assisted,
