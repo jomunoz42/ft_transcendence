@@ -25,12 +25,14 @@ by Pedro.
 - Keyboard skip link and focus indicators, semantic navigation, reduced-motion
   support, and mobile layouts.
 
-Private chat is not implemented in the current frontend.
+Private chat is available between accepted friends. Conversations load and
+send messages through the backend, then refresh when the WebSocket reports a
+message change.
 
 ## Styling changes and Docker
 
 After changing the frontend dependencies, rebuild and recreate the frontend
-service so its dedicated `frontend_node_modules` volume is initialized from the
+service so the container's `/app/node_modules` volume is initialized from the
 updated image:
 
 ```bash
@@ -42,42 +44,24 @@ For a local non-Docker install, run `npm ci` from this directory, then use
 
 ## Local HTTPS and presence
 
-The session cookie is `Secure`, so use a trusted local HTTPS origin to test
-login and WebSocket presence reliably. Vite proxies `/api` and `/ws` to the
-backend; the WebSocket proxy preserves the upgrade request.
+The normal Compose deployment serves the frontend at `https://localhost` through
+Caddy. Caddy forwards `/api/*` and `/ws` to the backend and supports WebSocket
+upgrades. Vite and FastAPI ports 5173 and 8000 are internal to Docker; they
+are not published on the host. Browser sessions use Secure cookies, and the
+browser connects to `wss://localhost/ws` on the same origin.
 
-With `mkcert` installed and its local CA trusted, create a localhost certificate
-outside the repository:
-
-```bash
-mkcert -install
-mkcert -cert-file /tmp/myplaylist-local.pem -key-file /tmp/myplaylist-local-key.pem localhost
-```
-
-Set `WEBSOCKET_ALLOWED_ORIGINS` in the root `.env` to include
-`https://localhost:5173`, then start the database and backend with Compose:
-
-```bash
-docker compose up -d postgres backend
-```
-
-Run Vite directly from `frontend/` so it can read the certificate. Its default
-API proxy target is `http://localhost:8000`, which reaches the backend port
-published by Compose:
-
-```bash
-VITE_DEV_TLS_CERT=/tmp/myplaylist-local.pem VITE_DEV_TLS_KEY=/tmp/myplaylist-local-key.pem npm run dev -- --host 0.0.0.0
-```
-
-Open `https://localhost:5173`. Do not weaken the cookie or commit the local
-private key. The regular Compose frontend remains available over HTTP for UI
-work, but browsers may not send its Secure cookie consistently over that
-origin.
+Follow the [README certificate trust instructions](../README.md#trust-local-https-once-per-machinebrowser)
+before testing login or presence. For `npm run dev` outside Docker, the Vite
+proxy needs a backend address reachable from the host. Its default
+`http://localhost:8000` target does not reach the backend under the normal
+Compose configuration.
 
 ## Run
 
-From `frontend/`:
+From `frontend/`, this runs Vite alone; API and WebSocket features require a
+reachable backend. Use the root README for the complete Compose deployment.
 
 ```bash
 docker build -t transcendence-frontend .
 docker run --rm -p 5173:5173 transcendence-frontend
+```
