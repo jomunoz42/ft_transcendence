@@ -81,6 +81,9 @@ export default function HomeTop10Section({
   }
 
   function content() {
+    if (loading) return <p className="social-state">Loading your Top 10…</p>
+    if (error) return <p className="social-state" role="alert">{error}</p>
+
     if (pickerOpen) {
       return (
         <>
@@ -107,9 +110,6 @@ export default function HomeTop10Section({
         />
       )
     }
-
-    if (loading) return <p className="social-state">Loading your Top 10…</p>
-    if (error) return <p className="social-state" role="alert">{error}</p>
 
     const entries = profile?.top10_entries
 
@@ -153,7 +153,7 @@ export default function HomeTop10Section({
       <button
         className="button button-outline"
         type="button"
-        disabled={adding || (!editing && !pickerOpen && (loading || Boolean(error) || !Array.isArray(profile?.top10_entries)))}
+        disabled={adding || loading || Boolean(error) || !Array.isArray(profile?.top10_entries)}
         onClick={action}
       >
         {headerButtonLabel(editing, pickerOpen)}
