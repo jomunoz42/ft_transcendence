@@ -46,6 +46,32 @@ export default function HomePage({
   const [top10ActionError, setTop10ActionError] = useState('')
   const [friendCount, setFriendCount] = useState<number | null>(null)
   const removeRequest = useRef<AbortController | null>(null)
+  const profileRequestId = useRef(0)
+  const profileLoading = useRef(true)
+
+  function beginProfileLoad() {
+    const requestId = ++profileRequestId.current
+    profileLoading.current = true
+    setLoading(true)
+    return requestId
+  }
+
+  function isCurrentProfileLoad(requestId: number) {
+    return requestId === profileRequestId.current
+  }
+
+  function acceptProfile(requestId: number, loadedProfile: ProfileData) {
+    if (!isCurrentProfileLoad(requestId)) return
+    setProfile(loadedProfile)
+    setDraft(createTop10Draft(loadedProfile))
+    setError('')
+  }
+
+  function finishProfileLoad(requestId: number) {
+    if (!isCurrentProfileLoad(requestId)) return
+    profileLoading.current = false
+    setLoading(false)
+  }
 
   useEffect(() => {
     let active = true
@@ -73,36 +99,42 @@ export default function HomePage({
   useEffect(() => {
     const controller = new AbortController()
     // oxlint-disable-next-line react/set-state-in-effect -- block stale editing during this request
-    setLoading(true)
+    const requestId = beginProfileLoad()
 
     void loadProfile(user.id, controller.signal).then((loadedProfile) => {
       if (!controller.signal.aborted) {
-        setProfile(loadedProfile)
-        setError('')
+        acceptProfile(requestId, loadedProfile)
       }
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && isCurrentProfileLoad(requestId)) {
         setError(getErrorMessage(reason, 'Could not load your Top 10.'))
       }
     }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false)
+      if (!controller.signal.aborted) finishProfileLoad(requestId)
     })
 
     return () => controller.abort()
   }, [user, notificationRevision])
 
   async function refreshProfile() {
-    setLoading(true)
+    const requestId = beginProfileLoad()
     try {
-      setProfile(await loadProfile(user.id))
+      acceptProfile(requestId, await loadProfile(user.id))
+    } catch (reason) {
+      if (isCurrentProfileLoad(requestId)) {
+        setError(getErrorMessage(reason, 'Could not load your Top 10.'))
+      }
+      throw reason
     } finally {
-      setLoading(false)
+      finishProfileLoad(requestId)
     }
   }
 
   useEffect(() => () => removeRequest.current?.abort(), [])
 
   function toggleTop10Editor() {
+    if (profileLoading.current || error) return
+
     if (editingTop10) {
       setEditingTop10(false)
       return
@@ -118,6 +150,7 @@ export default function HomePage({
   }
 
   function openPicker() {
+    if (profileLoading.current || error || !Array.isArray(profile?.top10_entries)) return
     setEditingTop10(false)
     setTop10Message('')
     setTop10ActionError('')
@@ -125,12 +158,14 @@ export default function HomePage({
   }
 
   function closePicker() {
+    if (profileLoading.current) return
     setTop10Message('')
     setTop10ActionError('')
     setPickerOpen(false)
   }
 
   async function addSong(song: SpotifySong) {
+    if (profileLoading.current || error || !Array.isArray(profile?.top10_entries)) return
     const rank = firstAvailableRank(profile?.top10_entries)
 
     if (rank === null) {
@@ -159,18 +194,19 @@ export default function HomePage({
       setPickerOpen(false)
       setTop10Message(`${song.title} was added to your Top 10.`)
 
-      setLoading(true)
+      const requestId = beginProfileLoad()
       try {
         const refreshedProfile = await loadProfile(user.id)
-
-        setProfile(refreshedProfile)
+        acceptProfile(requestId, refreshedProfile)
       } catch (reason) {
-        setTop10ActionError(getErrorMessage(
-          reason,
-          'Could not refresh your Top 10 after adding the song.',
-        ))
+        if (isCurrentProfileLoad(requestId)) {
+          setTop10ActionError(getErrorMessage(
+            reason,
+            'Could not refresh your Top 10 after adding the song.',
+          ))
+        }
       } finally {
-        setLoading(false)
+        finishProfileLoad(requestId)
       }
     } catch (reason) {
       setTop10ActionError(getErrorMessage(reason, 'Could not add this song.'))
@@ -188,7 +224,7 @@ export default function HomePage({
   async function removeSong(index: number) {
     const song = draft[index]
 
-    if (!song || removingSong) return
+    if (!song || removingSong || profileLoading.current || error) return
 
     const controller = new AbortController()
     removeRequest.current = controller
@@ -220,23 +256,22 @@ export default function HomePage({
         setTop10Message('Song removed from your Top 10.')
       }
 
-      setLoading(true)
+      const requestId = beginProfileLoad()
       try {
         const refreshedProfile = await loadProfile(user.id, controller.signal)
 
         if (!controller.signal.aborted) {
-          setProfile(refreshedProfile)
-          setDraft(createTop10Draft(refreshedProfile))
+          acceptProfile(requestId, refreshedProfile)
         }
       } catch (reason) {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && isCurrentProfileLoad(requestId)) {
           setTop10ActionError(getErrorMessage(
             reason,
             'Could not refresh your Top 10 after removing the song.',
           ))
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!controller.signal.aborted) finishProfileLoad(requestId)
       }
     } catch (reason) {
       if (!controller.signal.aborted) {
@@ -251,6 +286,7 @@ export default function HomePage({
   }
 
   function moveSong(index: number, direction: -1 | 1) {
+    if (profileLoading.current || error) return
     setDraft((currentDraft) => {
       return moveTop10Draft(currentDraft, index, direction)
     })
@@ -258,24 +294,24 @@ export default function HomePage({
 
   async function saveTop10(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (profileLoading.current || error || !Array.isArray(profile?.top10_entries)) return
     setSavingTop10(true)
-    setLoading(true)
+    const requestId = beginProfileLoad()
     setTop10Message('')
 
     const result = await saveTop10Draft(user.id, profile, draft)
 
-    if (result.profile) {
-      setProfile(result.profile)
-      setDraft(createTop10Draft(result.profile))
-    }
-    if (result.error) {
-      setTop10Message(result.error)
-    } else {
-      setEditingTop10(false)
-      setTop10Message('Top 10 saved.')
+    if (isCurrentProfileLoad(requestId)) {
+      if (result.profile) acceptProfile(requestId, result.profile)
+      if (result.error) {
+        setTop10Message(result.error)
+      } else {
+        setEditingTop10(false)
+        setTop10Message('Top 10 saved.')
+      }
     }
     setSavingTop10(false)
-    setLoading(false)
+    finishProfileLoad(requestId)
   }
 
   return (

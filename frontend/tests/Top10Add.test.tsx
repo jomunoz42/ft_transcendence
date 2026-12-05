@@ -103,6 +103,46 @@ function renderHome() {
 }
 
 describe('adding a song to the Top 10', () => {
+  it('suspends an already-open picker and uses refreshed entries before adding', async () => {
+    let releaseReload!: (response: Response) => void
+    const pendingReload = new Promise<Response>((resolve) => { releaseReload = resolve })
+    let reads = 0
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://localhost').pathname
+      if (path === '/api/v1/profiles/me') return json({ display_name: 'Listener' })
+      if (path === '/api/v1/friends') return json([])
+      if (path === '/api/v1/profiles/7/top10' && !init?.method) {
+        reads += 1
+        return reads === 1 ? json([]) : pendingReload
+      }
+      if (path === '/api/v1/songs/search') return json([spotifySong])
+      throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${path}`)
+    })
+    vi.stubGlobal('fetch', fetch)
+    const user = userEvent.setup()
+    const account = { id: 7, display_name: 'Listener' }
+    const view = render(<HomePage user={account} presenceStatus="ready" notificationRevision={0} />)
+
+    await screen.findByText('Your Top 10 is empty. Add the songs you love.')
+    await user.click(screen.getByRole('button', { name: /Add a song to your list/ }))
+    await user.type(screen.getByLabelText('Song or artist'), 'Night Drive')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByRole('button', { name: 'Add Night Drive by Test Artist to your Top 10' })).toBeTruthy()
+
+    view.rerender(<HomePage user={account} presenceStatus="ready" notificationRevision={1} />)
+    await screen.findByText('Loading your Top 10…')
+    expect(view.container.querySelector('.top10-picker')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
+
+    releaseReload(json([{ id: 52, rank: 1, song_id: 12, song: { ...spotifySong, provider: 'spotify' } }]))
+    await screen.findByLabelText('Song or artist')
+    await user.type(screen.getByLabelText('Song or artist'), 'Night Drive')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByRole('button', { name: 'Add Night Drive by Test Artist to your Top 10' })).toHaveProperty('disabled', true)
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
+  })
+
   it('disables adding while the Top 10 is loading', () => {
     const fetch = vi.fn((input: RequestInfo | URL) => {
       const path = new URL(String(input), 'http://localhost').pathname
