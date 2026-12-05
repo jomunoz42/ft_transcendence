@@ -581,7 +581,7 @@ more examples.
 
 ## Resources
 
-- [42 subject](docs/subject.md) and [peer correction sheet](docs/correction_sheet.md).
+- Official 42 subject and peer correction sheet, supplied separately for evaluation.
 - [React](https://react.dev/), [Vite](https://vite.dev/guide/),
   [TypeScript](https://www.typescriptlang.org/docs/handbook/intro.html),
   [Tailwind CSS](https://tailwindcss.com/docs/installation/using-vite) and
@@ -633,7 +633,7 @@ The recorded [mandatory/two-user acceptance](docs/final-issues-50-51-52-acceptan
 [monitoring evidence](monitoring/acceptance-evidence.md) cover specific tested
 revisions. PR #119 records focused Public API tests, including key management,
 rate limiting and route authorization. They support implementation claims but
-are not an official module score for the fetched `main` commit `9008a9d`.
+do not establish an official module score for the submission revision.
 
 Before evaluation, the team still needs a single integrated deployment and
 browser rehearsal on the final revision. In particular, the prior Top 10
