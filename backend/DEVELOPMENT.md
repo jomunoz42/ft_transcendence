@@ -9,13 +9,13 @@ Backend workspace for **ft_transcendence**, primarily maintained by Victor.
 - Uvicorn
 - Docker
 
-PostgreSQL and SQLAlchemy are wired up (ticket 02). Alembic migrations follow in ticket 03.
+PostgreSQL and SQLAlchemy are wired up, and Alembic migrations are present in `backend/alembic/versions/`.
 
 ## Current State
 
 `GET /health` queries the database on every call: 200 with `{"status": "ok", "database": "ok"}` when it is reachable, 503 with `{"status": "error", "database": "unreachable"}` when it is not.
 
-`app/db.py` is the single place an engine is built and sessions are handed out. Anything needing a session depends on `get_session`; nothing else creates its own engine.
+`app/db/__init__.py` is the single place an engine is built and sessions are handed out. Anything needing a session depends on `get_session`; nothing else creates its own engine.
 
 Database and authentication details are documented under `docs/andre_docs_code/`;
 this page focuses on running and testing the backend transport.
@@ -100,8 +100,9 @@ Interactive docs at `/api/public/v1/docs` (Swagger) and `/api/public/v1/redoc`. 
 ## WebSocket Transport
 
 `/ws` provides authenticated, server-driven friend presence. The default
-transport URL is `ws://localhost:8000/ws`; browser login uses a Secure cookie,
-so use the HTTPS setup described in the contract when testing the full flow.
+transport URL for the documented Compose deployment is `wss://localhost/ws`;
+browser login uses a Secure cookie. Follow the HTTPS setup described in the
+contract when testing the full flow.
 Client text and binary frames are ignored; there is no echo or broadcast command.
 
 Start with the [frontend presence contract](../docs/presence-contract.md) for:

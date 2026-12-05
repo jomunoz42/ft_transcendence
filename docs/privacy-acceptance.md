@@ -36,7 +36,7 @@ below.
 
 ## Subject and issue criteria
 
-The 42 subject in `docs/subject.md` §IV.8 and issue #57 require a user data
+The 42 subject §IV.8 and issue #57 require a user data
 request, confirmed data deletion, a readable data export, confirmation emails
 for data operations, and authorization preventing cross-user access or erasure.
 

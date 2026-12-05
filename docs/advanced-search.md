@@ -69,7 +69,7 @@ NUL bytes in any text search parameter also return 422 before a database query.
 Example, using a previously obtained authenticated cookie jar:
 
 ```bash
-curl -b .cookies --get http://localhost:8000/api/v1/search/songs \
+curl -b .cookies --get https://localhost/api/v1/search/songs \
   --data-urlencode 'artist=Demo Ensemble' \
   --data-urlencode 'album=Demo Sessions' \
   --data-urlencode 'provider=manual' \
@@ -79,7 +79,7 @@ curl -b .cookies --get http://localhost:8000/api/v1/search/songs \
   --data-urlencode 'page_size=20'
 ```
 
-Use your configured HTTPS origin if applicable. The response is:
+Use your configured HTTPS origin if it differs from localhost. The response is:
 
 ```json
 {
