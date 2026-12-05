@@ -1,6 +1,9 @@
 # Environment and secrets
-.env
-.env.*
+/docs/subject.pdf
+/docs/correction_sheet.pdf
+/docs/subject.md
+/docs/correction_sheet.md
+.env*
 !.env.example
 
 # Build artifacts
