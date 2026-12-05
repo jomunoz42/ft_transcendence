@@ -332,7 +332,7 @@ notification module is excluded from all totals.
 | --- | --- | --- |
 | João Muñoz | WebSocket lifecycle, presence, monitoring, HTTPS/Compose, privacy export/deletion, advanced search, sensitive logging, messaging backend/initial UI, Tailwind compliance, Top 10 interaction UI and acceptance documentation. | The original access logs exposed query values; PR #86 filters Uvicorn and Caddy logs and adds process-level regression tests. Privacy export was reconciled with merged OAuth/avatar/API-key data through version 7. See [privacy evidence](docs/privacy-acceptance.md). |
 | Victor | Backend/API foundation, songs and Top 10, Spotify search, catalog identity fixes and the secured Public API. | Adding an existing catalog song once created a duplicate row; merged issue #102 fixes preserve its provider and song ID. Public API review added concurrency/rate-limit tests. Personal challenge framing needs Victor's confirmation. |
-| André Lencart | Designed the PostgreSQL schema and wrote the SQLAlchemy models and Alembic migrations for accounts, profiles, songs, Top 10, friendships, blocks, comments, reactions, messages, avatars and 42 login links. Built account authentication: registration, Argon2 password hashing, cookie sessions, login lockout, and settings where a password change ends other sessions. Built the 42 OAuth backend, the friendship and blocking rules with their routes, and the profile backend with avatar upload and a default avatar. Wrote the backend integration tests: two users, input validation and concurrent writes through the real app. Helped build presence refresh after friendship changes, the Top 10 in-place reorder, and the 42 accounts in the privacy export. | Concurrent writes (two settings changes, two blocks, or a Top 10 reorder at the same time) could corrupt data or fail; fixed with row locks and a deferrable unique rank constraint so two songs can swap ranks in one update. Friend requests from both sides could create two rows; a unique index on the unordered pair keeps one row, and asking back accepts. Login lockout must save the failed-attempt count even when the login is refused; a test fires concurrent wrong passwords to check it. Four people adding tables at once caused Alembic branch conflicts; migrations were reordered and a test guards against two heads. Stored online status went stale, so the columns were dropped and presence now comes from the live WebSocket connection. See [design notes](docs/andre_docs_code/README.md). |
+| André Lencart | PostgreSQL schema, SQLAlchemy models and Alembic migrations, authentication (Argon2 passwords, cookie sessions, login lockout, settings), 42 OAuth backend, friendship and blocking rules, profile and avatar backend, and backend integration tests. | Concurrent writes (two settings changes, two blocks, or a Top 10 reorder at the same time) could corrupt data or fail; fixed with row locks and a deferrable unique rank constraint so two songs can swap ranks in one update. Friend requests from both sides could create two rows; a unique index on the unordered pair keeps one row, and asking back accepts. Login lockout must save the failed-attempt count even when the login is refused; a test fires concurrent wrong passwords to check it. Four people adding tables at once caused Alembic branch conflicts; migrations were reordered and a test guards against two heads. Stored online status went stale, so the columns were dropped and presence now comes from the live WebSocket connection. See [design notes](docs/andre_docs_code/README.md). |
 | Pedro Louzada | React MyPlaylist interface, authentication, friends, notifications, chat improvements, Top 10/search UI and avatar controls. | PR #118 addressed blocked-avatar URL exposure and refreshed directory state after relationship changes; issue #89 browser acceptance records the result. Personal challenge framing needs Pedro's confirmation. |
 
 These are repository-observed technical problems and solutions. Each member
@@ -613,13 +613,10 @@ correction sheet, Git history, merged code and acceptance records, then
 organizing the verified facts and identifying unresolved claims. The author
 reviewed the generated text against those sources and checked the final diff.
 
-André used Claude Code (Anthropic) to write tests first and then the
-implementation for his tickets, to review teammates' pull requests and run
-their tests, to draft documentation, code comments and pull request text, and
-to explain code he was learning. He approved every change before it was used.
-He checked the output by running the full backend test suite before each
-push, by answering explain-back quizzes on the code he merged, and through a
-teammate's review on every pull request.
+Claude Code (Anthropic) assisted with test-first work on the database,
+authentication and social backend, pull request reviews, documentation drafts
+and code explanations. Every change was approved before use, then checked with
+the backend test suite and a teammate's review.
 
 The [team contributing rules](docs/CONTRIBUTING.md) also mention reviewing
 possible issues flagged by a contributor's AI. **Team confirmation required:**
