@@ -1,0 +1,192 @@
+# Deployment and operations
+
+[Back to the README](../README.md)
+
+## Prerequisites
+
+- Docker Engine/Desktop with the Docker Compose v2 plugin, or standalone
+  `docker-compose` v1.29 as supported by the Makefile
+- Make and permission to run Docker; host ports 80 and 443 and loopback ports
+  5432, 9090 and 3000 available (or change `POSTGRES_PORT` for PostgreSQL)
+- Network access to pull the Python 3.14, Node 22, PostgreSQL 17, Caddy 2,
+  Prometheus 3.7.3 and Grafana 12.2.1 images on first build
+
+Host Python and Node installations are unnecessary for `make up`. Docker image
+tags and the frontend package lock are the version source; backend Python
+dependencies are currently unpinned.
+
+## Environment
+
+Create the local environment file from the committed template:
+
+```bash
+cp .env.example .env
+```
+
+Fill in the local values in `.env`. This file contains local configuration and secrets and must remain ignored by Git.
+
+Set `POSTGRES_USER`, `POSTGRES_DB` and a private `POSTGRES_PASSWORD`; make
+`DATABASE_URL` use the same values and the Compose hostname `postgres`.
+Replace `GRAFANA_ADMIN_PASSWORD` and `PRIVACY_TOKEN_SECRET` (at least 32 random
+bytes). Set `WEBSOCKET_ALLOWED_ORIGINS` to the exact HTTPS browser origins.
+Configure the `SMTP_*` settings for working export/deletion confirmation
+emails; [privacy operations](privacy-operations.md) describes the local
+Mailpit option. Live Spotify search requires `SPOTIFY_CLIENT_ID` and
+`SPOTIFY_CLIENT_SECRET`; saved-catalog search works without them. Live 42 OAuth
+requires `FT42_CLIENT_ID`, `FT42_CLIENT_SECRET`, a registered
+`FT42_REDIRECT_URI` matching the HTTPS callback, and `FRONTEND_URL`. Do not
+commit `.env` or use template passwords and secrets for deployment.
+
+See [realtime development](realtime.md) for WebSocket origins, HTTPS,
+presence events, logout behavior, and integration tests.
+
+See [advanced song search](advanced-search.md) for the PostgreSQL search API,
+offline demo seed, frontend controls, and verification commands.
+
+## Run
+
+Build and start the complete application:
+
+```bash
+make up
+```
+
+Compose waits for PostgreSQL to become healthy, then the backend applies pending
+Alembic migrations before starting the API. No manual `make migrate` is needed.
+Each backend start checks for pending migrations; an up-to-date database keeps
+its existing data. If migration fails, the backend logs the error and exits
+without serving requests (Compose's restart policy retries it).
+
+Open `https://localhost` (or `https://127.0.0.1`) after trusting the local
+certificate as described below. Caddy redirects HTTP on port 80 to HTTPS on
+port 443, serves Vite, and forwards `/api/*` and `/ws` to FastAPI, including
+WebSocket upgrades. API calls use the page's HTTPS origin and WebSockets use WSS.
+
+Vite and FastAPI have no published host ports; ports 5173 and 8000 are internal
+to Docker. Source mounts, Vite hot reload, and backend reload remain available.
+Prometheus still scrapes `http://backend:8000/metrics` inside Docker. Existing
+`.env` files should set
+`WEBSOCKET_ALLOWED_ORIGINS=https://localhost,https://127.0.0.1`; `BACKEND_PORT`
+is no longer used. Keep the same hostname throughout login and WebSocket use.
+
+## Trust local HTTPS (once per machine/browser)
+
+Caddy generates certificates automatically and keeps its local CA in the
+`caddy_data` volume. After `make up`, run in another terminal:
+
+```bash
+mkdir -p .scratch
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > .scratch/caddy-root.crt
+```
+
+Use `docker-compose` instead if using standalone Compose v1. On Debian/Ubuntu,
+trust this public root certificate for command-line clients:
+
+```bash
+sudo cp .scratch/caddy-root.crt /usr/local/share/ca-certificates/ft-transcendence-caddy.crt
+sudo update-ca-certificates
+```
+
+In Chrome, open Settings → Privacy and security → Security → Manage certificates
+and import `.scratch/caddy-root.crt` into the local trusted authorities for
+identifying websites, then restart Chrome. Other systems can import the same
+certificate into their system trust store; see
+[Caddy's local HTTPS instructions](https://caddyserver.com/docs/running#local-https-with-docker).
+Only export `root.crt`, never the CA private key. `.scratch` is ignored by Git.
+`make down` preserves the CA; deleting `caddy_data` (including via `make db-reset`)
+requires exporting and trusting the new CA again.
+
+Verify TLS without bypassing certificate validation:
+
+```bash
+curl --cacert .scratch/caddy-root.crt -I https://localhost
+curl --cacert .scratch/caddy-root.crt -i https://localhost/api/v1/auth/me
+```
+
+The second request should return `401` when logged out. In Chrome, verify a trusted
+address bar, registration/login/logout, the `Secure` session cookie, HTTPS API
+requests, a `wss://localhost/ws` connection with status `101` after login, and
+Vite hot reload. Check DevTools for certificate, mixed-content, or WebSocket
+errors. Direct HTTP access on ports 8000 and 5173 should fail.
+
+## Request-log privacy
+
+Uvicorn access logging stays enabled. Its HTTP and WebSocket request lines retain
+client address, method or connection type, path, protocol and response status,
+but omit the **entire query string on every route**, including ordinary routes.
+This avoids putting OAuth codes, state values or future query-based credentials
+in access logs. The trade-off is that query filters are unavailable when
+investigating a request from logs. The filter changes log records only; request
+handlers and Prometheus still receive the original query.
+
+Caddy's runtime error logs retain the request method and path but omit the query
+from `request.uri` and omit all request headers. This also protects values in
+headers such as `Referer` when an upstream fails. Header details are therefore
+unavailable in Caddy runtime diagnostics. Caddy access logging is currently
+not enabled.
+
+Revalidate both log paths after **upgrading Uvicorn** or **enabling Caddy access
+logging**. Run `backend/tests/test_access_logging.py` against a real Uvicorn
+worker and `backend/tests/test_caddy_logging.py` with Docker, then inspect
+synthetic successful and failed OAuth callback requests. The Uvicorn access
+filter suppresses an access record if a future version changes its expected
+record shape, so an upgrade must also confirm ordinary access lines still appear.
+Other reverse proxies and external log collectors need their own redaction rules.
+
+## Stop and development commands
+
+To stop the application:
+
+```bash
+make down
+```
+
+Useful development commands:
+
+```bash
+make logs
+make status
+make test
+make migrate
+```
+
+## Fresh-deployment smoke test
+
+Use a separate checkout and a new, unique Compose project name to isolate
+the database and Caddy certificate volumes. Ensure ports 80, 443, 5432,
+3000 and 9090 are free. Never run `make db-reset` or `down -v` against
+your normal project.
+
+In the disposable checkout, configure `.env` from `.env.example`, including
+`GRAFANA_ADMIN_PASSWORD` and the HTTPS WebSocket origins, then:
+
+```bash
+# Save the unique project name in this checkout's .env for all terminals.
+printf '\nCOMPOSE_PROJECT_NAME=ft48-smoke-%s\n' "$(date +%s)" >> .env
+make up
+```
+
+Wait for Alembic migration logs followed by Uvicorn's startup message.
+Caddy uses its own local CA for this isolated Compose project. Export the
+certificate using the instructions in "Trust local HTTPS" above, from this
+checkout, then run:
+
+```bash
+curl --cacert .scratch/caddy-root.crt --fail-with-body https://localhost/
+curl --cacert .scratch/caddy-root.crt --fail-with-body -i https://localhost/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"deployment-smoke@example.com","password":"smoke-password-48","display_name":"Deployment smoke"}'
+```
+
+Registration must return HTTP 201; save the returned user ID. Run `make down`
+and then `make up` again, keeping the same `.env` and volumes. Once ready:
+
+```bash
+curl --cacert .scratch/caddy-root.crt --fail-with-body -i https://localhost/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"deployment-smoke@example.com","password":"smoke-password-48"}'
+```
+
+Login must return HTTP 200 with the same user ID and display name, proving the
+account and profile survived. Stop the disposable stack with `make down`.
+Do not remove the normal project's volumes.
