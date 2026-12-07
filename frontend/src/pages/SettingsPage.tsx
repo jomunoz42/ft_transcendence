@@ -125,15 +125,6 @@ export default function SettingsPage({
 
       setDisplayName(savedDisplayName)
       onDisplayNameChange(savedDisplayName)
-
-      if (typeof profile.bio === 'string') {
-        setBio(profile.bio)
-      }
-
-      if (typeof profile.is_top10_public === 'boolean') {
-        setIsTop10Public(profile.is_top10_public)
-      }
-
       setSaveMessage('Profile saved.')
     } catch (error) {
       const message = getErrorMessage(
