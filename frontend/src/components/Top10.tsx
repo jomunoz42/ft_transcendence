@@ -5,7 +5,7 @@ import type { SongDraft } from '../lib/top10Editor.ts'
 type Props = {
   draft: SongDraft[]
   saving: boolean
-  removing: boolean
+
   message: string
   onSubmit: FormEventHandler<HTMLFormElement>
   onMoveSong: (index: number, direction: -1 | 1) => void
@@ -17,7 +17,7 @@ type RowProps = {
   index: number
   totalSongs: number
   saving: boolean
-  removing: boolean
+
   onMoveSong: (index: number, direction: -1 | 1) => void
   onRemoveSong: (index: number) => void
 }
@@ -27,12 +27,11 @@ function SongEditorRow({
   index,
   totalSongs,
   saving,
-  removing,
   onMoveSong,
   onRemoveSong,
 }: RowProps) {
   const rank = String(index + 1).padStart(2, '0')
-  const controlsDisabled = saving || removing
+  const controlsDisabled = saving
   const isFirstSong = index === 0
   const isLastSong = index === totalSongs - 1
 
@@ -101,13 +100,12 @@ export default function Top10Editor({
           index={index}
           totalSongs={draft.length}
           saving={saving}
-          removing={removing}
           onMoveSong={onMoveSong}
           onRemoveSong={onRemoveSong}
         />
       ))}
       <div className="editor-footer">
-        <button className="button button-dark" disabled={saving || removing}>
+        <button className="button button-dark" disabled={saving}>
           {saveButtonLabel}
         </button>
         {message && <span className="social-state" role="status">{message}</span>}

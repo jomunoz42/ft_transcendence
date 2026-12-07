@@ -194,8 +194,9 @@ it('suspends an already-open editor and replaces its draft after an external rel
   expect(view.container.querySelector('.top10-editor')).toBeTruthy()
   expect(screen.queryByText('Old song')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Remove song' }))
-  expect(fetch).toHaveBeenCalledWith('/api/v1/profiles/7/top10/52', expect.objectContaining({ method: 'DELETE' }))
-  expect(fetch.mock.calls.some(([path]) => String(path).endsWith('/top10/41'))).toBe(false)
+  // Remove is now draft-only — no DELETE call until Save
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE').length).toBe(0)
+  expect(screen.queryByText('Latest song')).toBeNull()
 })
 
 it('keeps controls locked until the newest overlapping profile request completes', async () => {
@@ -273,43 +274,36 @@ it('keeps a failed read closed but allows editing a successfully loaded empty To
   expect(view.container.querySelector('.top10-editor')).toBeTruthy()
 })
 
-it('loads detailed Top 10 entries directly and removes one', async () => {
+it('loads detailed Top 10 entries directly and removes one on save', async () => {
   const server = top10Server()
   const user = await openEditor()
 
   await user.click(screen.getByRole('button', { name: 'Remove song' }))
 
-  await screen.findByText('Song removed from your Top 10.')
-  expect(server.fetch).toHaveBeenCalledWith(
-    '/api/v1/profiles/7/top10/41',
-    expect.objectContaining({ method: 'DELETE', credentials: 'include' }),
-  )
-  expect(server.fetch.mock.calls.some(([input]) => {
-    return String(input).includes('/api/v1/search/songs')
-  })).toBe(false)
+  // Remove is draft-only — no DELETE call yet
+  expect(server.fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE').length).toBe(0)
+  expect(screen.queryByText('Temporary song')).toBeNull()
 
+  // Cancel restores the original song
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
-  await waitFor(() => {
-    expect(screen.getByText('Your Top 10 is empty. Add the songs you love.')).toBeTruthy()
-  })
+  await screen.findByText('Temporary song')
 })
 
-it('keeps removal success separate from a refresh failure', async () => {
+it('sends DELETE on save after removing a song from the draft', async () => {
   const server = top10Server()
   const user = await openEditor()
 
-  server.failNextRefresh()
   await user.click(screen.getByRole('button', { name: 'Remove song' }))
+  expect(screen.queryByText('Temporary song')).toBeNull()
 
-  expect(await screen.findByText('Song removed from your Top 10.')).toBeTruthy()
-  expect(await screen.findByRole('alert')).toHaveProperty(
-    'textContent',
-    'Refresh unavailable',
-  )
-  expect(screen.queryByText('Could not remove this song.')).toBeNull()
-
-  await user.click(screen.getByRole('button', { name: 'Cancel' }))
-  expect(screen.getByText('Your Top 10 is empty. Add the songs you love.')).toBeTruthy()
+  // Save triggers the actual DELETE
+  await user.click(screen.getByRole('button', { name: 'Save Top 10' }))
+  await waitFor(() => {
+    expect(server.fetch).toHaveBeenCalledWith(
+      '/api/v1/profiles/7/top10/41',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+  })
 })
 
 it('persists multiple rank swaps through stable entry IDs', async () => {
