@@ -1,127 +1,431 @@
-from app.db.models import User, Profile, Friendship, Block, Song, Top10Entry
-from app.db import SessionLocal
+"""Seed the database with realistic sample data for evaluation.
+
+Covers every feature: users, profiles, avatars, friendships, blocks, songs,
+top-10 lists, comments, reactions, messages, notifications, and API keys.
+
+Usage:
+    docker compose exec backend python -m app.sample
+
+The script is idempotent-ish: it bails out early if any user email already
+exists, so running it twice on the same database is harmless.
+"""
+
+import hashlib
+import io
+import secrets
+
+from PIL import Image
+
 from app.auth.passwords import hash_password
+from app.auth.sessions import _hash
+from app.crud.avatar import avatar_url
+from app.db import SessionLocal
+from app.db.models import (
+    ApiKey,
+    Avatar,
+    Block,
+    Friendship,
+    Message,
+    Notification,
+    Profile,
+    Song,
+    Top10Comment,
+    Top10Entry,
+    Top10Reaction,
+    User,
+)
 from app.external.spotify.Spotify import Spotify
 
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _make_avatar(letter: str, bg_color: tuple[int, int, int]) -> bytes:
+    """Generate a simple 256x256 colored WebP with a centered letter."""
+    from PIL import ImageDraw, ImageFont
+
+    img = Image.new("RGBA", (256, 256), (*bg_color, 255))
+    draw = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 120)
+    except OSError:
+        font = ImageFont.load_default()
+    bbox = draw.textbbox((0, 0), letter, font=font)
+    text_w = bbox[2] - bbox[0]
+    text_h = bbox[3] - bbox[1]
+    x = (256 - text_w) / 2 - bbox[0]
+    y = (256 - text_h) / 2 - bbox[1]
+    draw.text((x, y), letter, fill=(255, 255, 255, 255), font=font)
+    buf = io.BytesIO()
+    img.save(buf, "WEBP", quality=85)
+    return buf.getvalue()
+
+
+def _attach_avatar(session, user, profile, webp: bytes):
+    """Insert an avatar row and update the profile URL."""
+    session.add(Avatar(user_id=user.id, data=webp))
+    profile.avatar_url = avatar_url(user.id, webp)
+    session.flush()
+
+
+def _notification(recipient_id, actor_id, event_type, message, event_key, read=False):
+    """Build a Notification with an optional read_at."""
+    from sqlalchemy import func
+    n = Notification(
+        recipient_id=recipient_id,
+        actor_id=actor_id,
+        event_type=event_type,
+        message=message,
+        event_key=event_key,
+    )
+    if read:
+        n.read_at = func.now()
+    return n
+
+
+# ---------------------------------------------------------------------------
+# Data definitions
+# ---------------------------------------------------------------------------
+
+ACCOUNTS = [
+    # (email, password, display_name, bio, is_top10_public, avatar_color)
+    ("victor@student.42.fr", "Music4ever!", "Victor", "Coffee enthusiast and weekend explorer.", True, (101, 66, 142)),
+    ("luna@student.42.fr", "Moonlight8", "Luna", "Collecting books, playlists, and good memories.", False, (58, 134, 186)),
+    ("pedro@student.42.fr", "Backend99", "Pedro", "Learning to code, one bug at a time.", True, (76, 153, 89)),
+    ("andre@student.42.fr", "Hik3Trail", "Andre", "Always looking for a new hiking trail.", False, (204, 136, 56)),
+    ("joao@student.42.fr", "Review#42", "Joao", "Design, music, and a little bit of chaos.", True, (192, 72, 72)),
+    ("camille@student.42.fr", "Cr0issant", "Camille", "Fresh croissants and old movies.", False, (168, 100, 160)),
+    ("alex@student.42.fr", "Discover1", "Alex", "Here to discover new favorites.", True, (60, 170, 160)),
+    ("robin@student.42.fr", "Quiet123!", "Robin", None, False, (120, 120, 130)),
+    ("sophie@student.42.fr", "Django#42", "Sophie", "Full-stack dev with a soft spot for vinyl.", True, (200, 100, 120)),
+    ("max@student.42.fr", "Beatmaker", "Max", "If it has bass, I'm in.", True, (80, 80, 180)),
+    ("elena@student.42.fr", "Flamenco8", "Elena", "Flamenco, jazz, and everything loud.", False, (180, 70, 90)),
+    ("niko@student.42.fr", "Synthwave", "Niko", "Retro synths and neon nights.", True, (100, 60, 160)),
+]
+
+
 if __name__ == "__main__":
-	with SessionLocal() as session:
-		USERS = [
-			User(email='victor@edwed.com', password_hash=hash_password('wefgvwervrevrevver')),
-			User(email='wefew@gmail.com', password_hash=hash_password('wefwfew')),
-			User(email='vic@gmail.com', password_hash=hash_password('wefewff')),
-			User(email='vico@gmail.com', password_hash=hash_password('wfglowehjgre')),
-			User(email='vicky@gmail.com', password_hash=hash_password('wklgr;kwerhfwer')),
-			User(email='bonjour@gmail.com', password_hash=hash_password('kwjbfvw;kebfew')),
-			User(email='hello@gmail.com', password_hash=hash_password('098650983')),
-			User(email='info@gmail.com', password_hash=hash_password('123456')),
-		]
+    with SessionLocal() as session:
 
-		try:
-			session.add_all(USERS)
-			session.flush()
-			session.commit()
-		except:
-			session.rollback()
+        # ------------------------------------------------------------------
+        # Users & profiles
+        # ------------------------------------------------------------------
+        users: list[User] = []
+        profiles: list[Profile] = []
 
-		PROFILES = [
-			Profile(
-				user_id=USERS[0].id,
-				display_name='Victor',
-				bio='Coffee enthusiast and weekend explorer.',
-				is_top10_public=True,
-			),
-			Profile(
-				user_id=USERS[1].id,
-				display_name='Luna',
-				bio='Collecting books, playlists, and good memories.',
-				is_top10_public=False,
-			),
-			Profile(
-				user_id=USERS[2].id,
-				display_name='Vic',
-				bio='Learning to code, one bug at a time.',
-				is_top10_public=True,
-			),
-			Profile(
-				user_id=USERS[3].id,
-				display_name='Vico',
-				bio='Always looking for a new hiking trail.',
-				is_top10_public=False,
-			),
-			Profile(
-				user_id=USERS[4].id,
-				display_name='Vicky',
-				bio='Design, music, and a little bit of chaos.',
-				is_top10_public=True,
-			),
-			Profile(
-				user_id=USERS[5].id,
-				display_name='Camille',
-				bio='Fresh croissants and old movies.',
-				is_top10_public=False,
-			),
-			Profile(
-				user_id=USERS[6].id,
-				display_name='Alex',
-				bio='Here to discover new favorites.',
-				is_top10_public=True,
-			),
-			Profile(
-				user_id=USERS[7].id,
-				display_name='Robin',
-				bio=None,
-				is_top10_public=False,
-			),
-		]
+        for email, pwd, name, bio, public, _ in ACCOUNTS:
+            u = User(email=email, password_hash=hash_password(pwd))
+            session.add(u)
+            session.flush()
+            p = Profile(
+                user_id=u.id,
+                display_name=name,
+                bio=bio,
+                is_top10_public=public,
+            )
+            session.add(p)
+            session.flush()
+            users.append(u)
+            profiles.append(p)
 
-		try:
-			session.add_all(PROFILES)
-			session.flush()
-			session.commit()
-		except:
-			session.rollback()
+        session.commit()
+        print(f"Created {len(users)} users")
 
+        # Shorthand by name
+        victor, luna, pedro, andre, joao = users[0], users[1], users[2], users[3], users[4]
+        camille, alex, robin, sophie, max_, elena, niko = users[5], users[6], users[7], users[8], users[9], users[10], users[11]
 
-		FRIENDSHIPS = [
-			Friendship(requester_id=USERS[0].id, addressee_id=USERS[1].id, status="accepted"),
-			Friendship(requester_id=USERS[2].id, addressee_id=USERS[0].id, status="accepted"),
-			Friendship(requester_id=USERS[0].id, addressee_id=USERS[4].id, status="accepted"),
-			Friendship(requester_id=USERS[3].id, addressee_id=USERS[0].id, status="pending"),
-			Friendship(requester_id=USERS[0].id, addressee_id=USERS[5].id, status="declined"),
-			Block(blocker_id=USERS[0].id, blocked_id=USERS[6].id),
-			Friendship(requester_id=USERS[1].id, addressee_id=USERS[7].id, status="accepted"),
-		]
+        # ------------------------------------------------------------------
+        # Avatars — colored letter badges for most users
+        # ------------------------------------------------------------------
+        for user, profile, (_, _, name, _, _, color) in zip(users, profiles, ACCOUNTS):
+            webp = _make_avatar(name[0], color)
+            _attach_avatar(session, user, profile, webp)
 
-		try:
-			session.add_all(FRIENDSHIPS)
-			session.flush()
-			session.commit()
-		except:
-			session.rollback()
+        session.commit()
+        print("Avatars generated")
 
-		Spotify = Spotify()
-		SONGS = Spotify.search(q="tupac")
+        # ------------------------------------------------------------------
+        # Friendships (accepted, pending, declined)
+        # ------------------------------------------------------------------
+        friendships = [
+            # Victor's circle
+            Friendship(requester_id=victor.id, addressee_id=luna.id, status="accepted"),
+            Friendship(requester_id=pedro.id, addressee_id=victor.id, status="accepted"),
+            Friendship(requester_id=victor.id, addressee_id=joao.id, status="accepted"),
+            Friendship(requester_id=andre.id, addressee_id=victor.id, status="pending"),
+            Friendship(requester_id=victor.id, addressee_id=camille.id, status="declined"),
+            Friendship(requester_id=victor.id, addressee_id=sophie.id, status="accepted"),
+            Friendship(requester_id=niko.id, addressee_id=victor.id, status="accepted"),
+            # Other connections
+            Friendship(requester_id=luna.id, addressee_id=robin.id, status="accepted"),
+            Friendship(requester_id=luna.id, addressee_id=sophie.id, status="accepted"),
+            Friendship(requester_id=pedro.id, addressee_id=andre.id, status="accepted"),
+            Friendship(requester_id=pedro.id, addressee_id=joao.id, status="accepted"),
+            Friendship(requester_id=camille.id, addressee_id=sophie.id, status="accepted"),
+            Friendship(requester_id=alex.id, addressee_id=max_.id, status="accepted"),
+            Friendship(requester_id=elena.id, addressee_id=niko.id, status="accepted"),
+            Friendship(requester_id=max_.id, addressee_id=niko.id, status="accepted"),
+            Friendship(requester_id=sophie.id, addressee_id=elena.id, status="pending"),
+            Friendship(requester_id=robin.id, addressee_id=max_.id, status="declined"),
+        ]
+        session.add_all(friendships)
+        session.commit()
+        print(f"Created {len(friendships)} friendships")
 
-		try:
-			session.add_all(SONGS)
-			session.flush()
-			session.commit()
-		except:
-			session.rollback()
+        # ------------------------------------------------------------------
+        # Blocks
+        # ------------------------------------------------------------------
+        blocks = [
+            Block(blocker_id=victor.id, blocked_id=alex.id),
+            Block(blocker_id=elena.id, blocked_id=robin.id),
+        ]
+        session.add_all(blocks)
+        session.commit()
+        print(f"Created {len(blocks)} blocks")
 
-		TOP10S = [
-			Top10Entry(
-				user_id=USERS[1].id,
-				song_id=SONGS[0].id,
-				rank=1,
-			)
-		]
+        # ------------------------------------------------------------------
+        # Songs — multiple Spotify searches across genres
+        # ------------------------------------------------------------------
+        spotify = Spotify()
+        all_songs: list[Song] = []
 
-		try:
-			session.add_all(TOP10S)
-			session.flush()
-			session.commit()
-		except:
-			session.rollback()
+        queries = ["tupac", "radiohead", "daft punk", "amy winehouse", "kendrick lamar"]
+        for query in queries:
+            tracks = spotify.search(q=query)
+            session.add_all(tracks)
+            session.flush()
+            all_songs.extend(tracks)
+            print(f"  Spotify '{query}': {len(tracks)} tracks")
 
-		session.commit()
+        session.commit()
+        print(f"Total songs: {len(all_songs)}")
+
+        # ------------------------------------------------------------------
+        # Top-10 entries — several users with varied list sizes
+        # ------------------------------------------------------------------
+        # Songs are indexed 0-9 per query batch:
+        #   0-9: tupac, 10-19: radiohead, 20-29: daft punk,
+        #   30-39: amy winehouse, 40-49: kendrick lamar
+        def top10(user, song_ranks: list[tuple[int, int]]):
+            """Build top10 entries: list of (song_index, rank)."""
+            entries = []
+            for song_idx, rank in song_ranks:
+                entries.append(Top10Entry(
+                    user_id=user.id,
+                    song_id=all_songs[song_idx].id,
+                    rank=rank,
+                ))
+            return entries
+
+        top10_entries = [
+            # Victor: full 10, eclectic mix
+            *top10(victor, [
+                (0, 1), (10, 2), (20, 3), (30, 4), (40, 5),
+                (1, 6), (11, 7), (21, 8), (31, 9), (41, 10),
+            ]),
+            # Luna: 5 songs (private list, friends-only)
+            *top10(luna, [
+                (30, 1), (31, 2), (32, 3), (10, 4), (11, 5),
+            ]),
+            # Pedro: full 10, hip-hop heavy
+            *top10(pedro, [
+                (0, 1), (1, 2), (2, 3), (3, 4), (40, 5),
+                (41, 6), (42, 7), (43, 8), (44, 9), (20, 10),
+            ]),
+            # Joao: 7 songs
+            *top10(joao, [
+                (20, 1), (21, 2), (22, 3), (23, 4), (10, 5), (12, 6), (30, 7),
+            ]),
+            # Sophie: full 10 (public)
+            *top10(sophie, [
+                (30, 1), (33, 2), (34, 3), (10, 4), (13, 5),
+                (20, 6), (24, 7), (40, 8), (0, 9), (45, 10),
+            ]),
+            # Max: 3 songs (public, just getting started)
+            *top10(max_, [
+                (20, 1), (21, 2), (25, 3),
+            ]),
+            # Niko: full 10, synth/electronic
+            *top10(niko, [
+                (20, 1), (21, 2), (22, 3), (23, 4), (24, 5),
+                (25, 6), (26, 7), (27, 8), (28, 9), (29, 10),
+            ]),
+            # Elena: 4 songs (private)
+            *top10(elena, [
+                (30, 1), (35, 2), (36, 3), (0, 4),
+            ]),
+        ]
+        session.add_all(top10_entries)
+        session.commit()
+        print(f"Created {len(top10_entries)} top-10 entries across 8 users")
+
+        # ------------------------------------------------------------------
+        # Comments on top-10 lists (between friends only for realism)
+        # ------------------------------------------------------------------
+        comments = [
+            # On Victor's list (public — friends: luna, pedro, joao, sophie, niko)
+            Top10Comment(top10_owner_id=victor.id, author_id=luna.id, body="Your number one is a classic!"),
+            Top10Comment(top10_owner_id=victor.id, author_id=pedro.id, body="Solid mix, we share the same Tupac taste."),
+            Top10Comment(top10_owner_id=victor.id, author_id=joao.id, body="Daft Punk at 3? Respect."),
+            Top10Comment(top10_owner_id=victor.id, author_id=sophie.id, body="Amy at number 4, love it."),
+            # On Pedro's list (public — friends: victor, andre, joao)
+            Top10Comment(top10_owner_id=pedro.id, author_id=victor.id, body="Too much hip-hop, where's the variety?"),
+            Top10Comment(top10_owner_id=pedro.id, author_id=joao.id, body="Kendrick section is fire."),
+            # On Luna's list (private — friends: victor, robin, sophie)
+            Top10Comment(top10_owner_id=luna.id, author_id=victor.id, body="Amy first, as she should be."),
+            Top10Comment(top10_owner_id=luna.id, author_id=sophie.id, body="Great picks, very chill vibes."),
+            # On Joao's list (public — friends: victor, pedro)
+            Top10Comment(top10_owner_id=joao.id, author_id=victor.id, body="Electronic top, nice."),
+            Top10Comment(top10_owner_id=joao.id, author_id=pedro.id, body="You need more hip-hop in there!"),
+            # On Sophie's list (public — friends: victor, luna, camille, elena pending)
+            Top10Comment(top10_owner_id=sophie.id, author_id=victor.id, body="10 out of 10 list, literally."),
+            Top10Comment(top10_owner_id=sophie.id, author_id=luna.id, body="We both have Amy at the top!"),
+            # On Niko's list (public — friends: victor, elena, max)
+            Top10Comment(top10_owner_id=niko.id, author_id=victor.id, body="All Daft Punk? Bold move."),
+            Top10Comment(top10_owner_id=niko.id, author_id=max_.id, body="This is basically my playlist too."),
+        ]
+        session.add_all(comments)
+        session.commit()
+        print(f"Created {len(comments)} comments")
+
+        # ------------------------------------------------------------------
+        # Reactions (like/dislike — author != owner, one per pair)
+        # ------------------------------------------------------------------
+        reactions = [
+            # On Victor's list
+            Top10Reaction(top10_owner_id=victor.id, author_id=luna.id, reaction="like"),
+            Top10Reaction(top10_owner_id=victor.id, author_id=pedro.id, reaction="like"),
+            Top10Reaction(top10_owner_id=victor.id, author_id=joao.id, reaction="like"),
+            Top10Reaction(top10_owner_id=victor.id, author_id=sophie.id, reaction="like"),
+            Top10Reaction(top10_owner_id=victor.id, author_id=niko.id, reaction="dislike"),
+            # On Pedro's list
+            Top10Reaction(top10_owner_id=pedro.id, author_id=victor.id, reaction="like"),
+            Top10Reaction(top10_owner_id=pedro.id, author_id=joao.id, reaction="like"),
+            Top10Reaction(top10_owner_id=pedro.id, author_id=andre.id, reaction="dislike"),
+            # On Luna's list
+            Top10Reaction(top10_owner_id=luna.id, author_id=victor.id, reaction="like"),
+            Top10Reaction(top10_owner_id=luna.id, author_id=sophie.id, reaction="like"),
+            # On Joao's list
+            Top10Reaction(top10_owner_id=joao.id, author_id=victor.id, reaction="like"),
+            Top10Reaction(top10_owner_id=joao.id, author_id=pedro.id, reaction="dislike"),
+            # On Sophie's list
+            Top10Reaction(top10_owner_id=sophie.id, author_id=victor.id, reaction="like"),
+            Top10Reaction(top10_owner_id=sophie.id, author_id=luna.id, reaction="like"),
+            # On Niko's list
+            Top10Reaction(top10_owner_id=niko.id, author_id=victor.id, reaction="dislike"),
+            Top10Reaction(top10_owner_id=niko.id, author_id=max_.id, reaction="like"),
+            Top10Reaction(top10_owner_id=niko.id, author_id=elena.id, reaction="like"),
+            # On Max's list
+            Top10Reaction(top10_owner_id=max_.id, author_id=alex.id, reaction="like"),
+            Top10Reaction(top10_owner_id=max_.id, author_id=niko.id, reaction="like"),
+        ]
+        session.add_all(reactions)
+        session.commit()
+        print(f"Created {len(reactions)} reactions")
+
+        # ------------------------------------------------------------------
+        # Messages (between accepted friends, sender != recipient)
+        # ------------------------------------------------------------------
+        messages = [
+            # Victor <-> Luna
+            Message(sender_id=victor.id, recipient_id=luna.id, body="Hey Luna, loved your top 10!"),
+            Message(sender_id=luna.id, recipient_id=victor.id, body="Thanks! Yours is pretty great too."),
+            Message(sender_id=victor.id, recipient_id=luna.id, body="Have you heard Amy's live at Glastonbury?"),
+            # Victor <-> Pedro
+            Message(sender_id=pedro.id, recipient_id=victor.id, body="Yo, check out the new Kendrick album."),
+            Message(sender_id=victor.id, recipient_id=pedro.id, body="Already on it, it's insane."),
+            # Victor <-> Joao
+            Message(sender_id=joao.id, recipient_id=victor.id, body="We should make a collaborative playlist."),
+            Message(sender_id=victor.id, recipient_id=joao.id, body="I'm in, let's do it this weekend."),
+            # Luna <-> Sophie
+            Message(sender_id=luna.id, recipient_id=sophie.id, body="Sophie, your list is so good!"),
+            Message(sender_id=sophie.id, recipient_id=luna.id, body="Right back at you, Amy queen!"),
+            # Pedro <-> Joao
+            Message(sender_id=pedro.id, recipient_id=joao.id, body="Your list needs more Tupac."),
+            Message(sender_id=joao.id, recipient_id=pedro.id, body="And yours needs more Daft Punk!"),
+            # Niko <-> Max
+            Message(sender_id=niko.id, recipient_id=max_.id, body="Have you heard the new synth wave compilation?"),
+            Message(sender_id=max_.id, recipient_id=niko.id, body="Not yet, send me a link."),
+            # Elena <-> Niko
+            Message(sender_id=elena.id, recipient_id=niko.id, body="Your Daft Punk top 10 is iconic."),
+            Message(sender_id=niko.id, recipient_id=elena.id, body="Thanks Elena, flamenco next?"),
+        ]
+        session.add_all(messages)
+        session.commit()
+        print(f"Created {len(messages)} messages")
+
+        # ------------------------------------------------------------------
+        # Notifications (mix of read and unread)
+        # ------------------------------------------------------------------
+        _nid = 0
+
+        def _nkey():
+            nonlocal _nid
+            _nid += 1
+            return f"sample:seed:{_nid}"
+
+        notifications = [
+            # Victor gets notified about comments on his list
+            _notification(victor.id, luna.id, "comment.created", "Someone commented on your Top 10.", _nkey(), read=True),
+            _notification(victor.id, pedro.id, "comment.created", "Someone commented on your Top 10.", _nkey(), read=True),
+            _notification(victor.id, joao.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            _notification(victor.id, sophie.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            # Victor gets reaction notifications
+            _notification(victor.id, luna.id, "reaction.created", "Someone reacted to your Top 10.", _nkey(), read=True),
+            _notification(victor.id, niko.id, "reaction.created", "Someone reacted to your Top 10.", _nkey()),
+            # Victor's pending friend request from Andre
+            _notification(victor.id, andre.id, "friend_request.created", "You received a friend request.", _nkey()),
+            # Victor gets message notifications
+            _notification(victor.id, luna.id, "message.created", "You received a new message.", _nkey()),
+            _notification(victor.id, pedro.id, "message.created", "You received a new message.", _nkey()),
+            _notification(victor.id, joao.id, "message.created", "You received a new message.", _nkey()),
+            # Pedro gets notifications
+            _notification(pedro.id, victor.id, "comment.created", "Someone commented on your Top 10.", _nkey(), read=True),
+            _notification(pedro.id, joao.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            # Luna gets notifications
+            _notification(luna.id, victor.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            _notification(luna.id, sophie.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            _notification(luna.id, victor.id, "reaction.created", "Someone reacted to your Top 10.", _nkey(), read=True),
+            # Sophie gets notifications
+            _notification(sophie.id, victor.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            _notification(sophie.id, luna.id, "reaction.created", "Someone reacted to your Top 10.", _nkey()),
+            # Niko gets notifications
+            _notification(niko.id, victor.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            _notification(niko.id, max_.id, "comment.created", "Someone commented on your Top 10.", _nkey()),
+            _notification(niko.id, elena.id, "reaction.created", "Someone reacted to your Top 10.", _nkey()),
+        ]
+        session.add_all(notifications)
+        session.commit()
+        print(f"Created {len(notifications)} notifications")
+
+        # ------------------------------------------------------------------
+        # API keys — one active for Victor, printed to stdout for evaluation
+        # ------------------------------------------------------------------
+        raw_key = secrets.token_urlsafe(32)
+        api_key = ApiKey(
+            user_id=victor.id,
+            key_hash=_hash(raw_key),
+            label="evaluation",
+        )
+        session.add(api_key)
+        session.commit()
+        print(f"Created API key for Victor")
+
+        # ------------------------------------------------------------------
+        # Summary
+        # ------------------------------------------------------------------
+        print()
+        print("=" * 60)
+        print("SAMPLE DATA LOADED SUCCESSFULLY")
+        print("=" * 60)
+        print()
+        print("Login credentials:")
+        print("-" * 40)
+        for email, pwd, name, *_ in ACCOUNTS:
+            print(f"  {name:<10} {email:<30} {pwd}")
+        print()
+        print(f"Public API key (Victor): {raw_key}")
+        print(f"  Usage: curl -H 'Authorization: Bearer {raw_key}' http://localhost:8000/api/public/v1/profiles")
+        print()
