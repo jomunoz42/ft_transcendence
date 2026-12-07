@@ -66,8 +66,15 @@ export async function saveTop10Draft(
       await removeTop10Entry(userId, entry.id, new AbortController().signal)
     }
 
-    const remainingEntries = entries.filter((entry) => draftEntryIds.has(entry.id))
-    await saveTop10Order(userId, remainingEntries, orderedEntryIds)
+    if (removedEntries.length > 0) {
+      const freshProfile = await loadProfile(userId)
+      const freshEntries = freshProfile.top10_entries ?? []
+      await saveTop10Order(userId, freshEntries, orderedEntryIds)
+    } else {
+      const remainingEntries = entries.filter((entry) => draftEntryIds.has(entry.id))
+      await saveTop10Order(userId, remainingEntries, orderedEntryIds)
+    }
+
     const refreshedProfile = await loadProfile(userId)
 
     return { profile: refreshedProfile, error: '' }
