@@ -55,10 +55,10 @@ def _get_or_create_song(song_data: SongAdd, session: Session) -> Song:
 	return song
 
 def create_top10(user_id: int, data: Top10Add, session: Session) -> Top10Entry:
-	# Check if user already has 10 entries
-	count = session.query(Top10Entry).filter(Top10Entry.user_id == user_id).count()
-	if count >= 10:
-		raise errors.HTTP_409_CONFLICT
+	# Lock all entries in id order to prevent deadlocks
+	entries = session.query(Top10Entry).filter(
+		Top10Entry.user_id == user_id
+	).order_by(Top10Entry.id).populate_existing().with_for_update().all()
 	if data.song_id is not None:
 		song = session.query(Song).filter(Song.id == data.song_id).first()
 		if not song:
@@ -66,17 +66,28 @@ def create_top10(user_id: int, data: Top10Add, session: Session) -> Top10Entry:
 	else:
 		song = _get_or_create_song(data.song, session)
 	# Check if this user already has this song in their top10
-	existing_song = session.query(Top10Entry).filter(
-		and_(Top10Entry.user_id == user_id, Top10Entry.song_id == song.id)
-	).first()
-	if existing_song:
+	if any(e.song_id == song.id for e in entries):
 		raise errors.HTTP_409_CONFLICT
-	# Check if this rank is already taken
-	existing_rank = session.query(Top10Entry).filter(
-		and_(Top10Entry.user_id == user_id, Top10Entry.rank == data.rank)
-	).first()
-	if existing_rank:
-		raise errors.HTTP_409_CONFLICT
+	# Shift entries at >= requested rank down by 1 to make room (only if rank is taken)
+	rank_taken = any(e.rank == data.rank for e in entries)
+	if rank_taken:
+		# If full, drop the last-ranked entry before shifting to avoid rank > 10
+		if len(entries) >= 10:
+			last = max(entries, key=lambda e: e.rank)
+			session.delete(last)
+			session.flush()
+			entries = [e for e in entries if e.id != last.id]
+		to_shift = {e.id: e.rank + 1 for e in entries if e.rank >= data.rank}
+		if to_shift:
+			with session.begin_nested():
+				session.execute(update(Top10Entry).where(Top10Entry.id.in_(to_shift)).values(
+					rank=case(to_shift, value=Top10Entry.id)
+				))
+	elif len(entries) >= 10:
+		# Rank is free but list is full — drop the last entry
+		last = max(entries, key=lambda e: e.rank)
+		session.delete(last)
+		session.flush()
 	entry = Top10Entry(user_id=user_id, song_id=song.id, rank=data.rank)
 	try:
 		with session.begin_nested():
@@ -97,11 +108,12 @@ def read_top10(user_id: int, top10_id: int, session: Session) -> Top10Entry | No
 	).first()
 
 def update_top10(user_id: int, top10_id: int, data: Top10Update, session: Session) -> Top10Entry:
-	"""Move one of the user's entries to `data.rank`; if that rank is taken, the two entries swap ranks.
+	"""Move one of the user's entries to `data.rank`; entries in between shift to fill the gap.
 
-	Both entries keep their ids. All the user's entries are locked in id order first, so concurrent
-	moves on the same Top 10 wait for each other instead of deadlocking. 404 if the entry is not the
-	user's; 409 if a concurrent add takes the target rank first.
+	E.g. moving rank 10 to rank 1: entries at ranks 1-9 shift to 2-10.
+	E.g. moving rank 1 to rank 5: entries at ranks 2-5 shift to 1-4.
+	All the user's entries are locked in id order first, so concurrent
+	moves on the same Top 10 wait for each other instead of deadlocking.
 	"""
 	entries = session.query(Top10Entry).filter(Top10Entry.user_id == user_id).order_by(Top10Entry.id).populate_existing().with_for_update().all()
 	entry = next((e for e in entries if e.id == top10_id), None)
@@ -109,10 +121,19 @@ def update_top10(user_id: int, top10_id: int, data: Top10Update, session: Sessio
 		raise errors.HTTP_404_NOT_FOUND
 	if entry.rank == data.rank:
 		return entry
-	new_rank_by_id = {entry.id: data.rank}
-	other = next((e for e in entries if e.rank == data.rank), None)
-	if other:
-		new_rank_by_id[other.id] = entry.rank
+	old_rank = entry.rank
+	new_rank = data.rank
+	new_rank_by_id = {entry.id: new_rank}
+	if new_rank < old_rank:
+		# Moving up: shift entries in [new_rank, old_rank) down by +1
+		for e in entries:
+			if e.id != entry.id and new_rank <= e.rank < old_rank:
+				new_rank_by_id[e.id] = e.rank + 1
+	else:
+		# Moving down: shift entries in (old_rank, new_rank] up by -1
+		for e in entries:
+			if e.id != entry.id and old_rank < e.rank <= new_rank:
+				new_rank_by_id[e.id] = e.rank - 1
 	try:
 		with session.begin_nested():
 			session.execute(update(Top10Entry).where(Top10Entry.id.in_(new_rank_by_id)).values(rank=case(new_rank_by_id, value=Top10Entry.id)))

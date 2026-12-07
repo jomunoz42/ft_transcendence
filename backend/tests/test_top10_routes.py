@@ -1,4 +1,4 @@
-"""Top 10 route tests — CRUD, rank swap, visibility, and ownership."""
+"""Top 10 route tests — CRUD, rank shift, visibility, and ownership."""
 
 import pytest
 from app.db.models import Profile, Song
@@ -67,14 +67,14 @@ def test_delete_top10_entry(client):
     assert res.status_code == 404
 
 
-# ── Rank swap (regression for UniqueViolation) ───────────────────────
+# ── Rank shift (regression for UniqueViolation) ──────────────────────
 
-def test_swapping_two_occupied_ranks_does_not_violate_unique_constraint(client):
+def test_moving_to_occupied_rank_shifts_instead_of_swapping(client):
     uid = _register_and_login(client, ALICE)
     e1 = client.post(_top10_url(uid), json={"song": SONG_A, "rank": 1}).json()
     e2 = client.post(_top10_url(uid), json={"song": SONG_B, "rank": 2}).json()
 
-    # Move rank 1 to rank 2 — should swap via delete+reinsert
+    # Move rank 1 to rank 2 — entry at rank 2 shifts to rank 1
     res = client.post(f"{_top10_url(uid)}/{e1['id']}", json={"rank": 2})
     assert res.status_code == 200
 
@@ -84,7 +84,7 @@ def test_swapping_two_occupied_ranks_does_not_violate_unique_constraint(client):
     assert by_song[e2["song_id"]] == 1
 
 
-def test_moving_to_an_empty_rank_does_not_swap(client):
+def test_moving_to_an_empty_rank_does_not_shift(client):
     uid = _register_and_login(client, ALICE)
     e1 = client.post(_top10_url(uid), json={"song": SONG_A, "rank": 1}).json()
 
@@ -112,15 +112,19 @@ def test_duplicate_song_is_rejected(client):
     assert res.status_code == 409
 
 
-def test_duplicate_rank_is_rejected(client):
+def test_duplicate_rank_shifts_existing_entries(client):
     uid = _register_and_login(client, ALICE)
-    client.post(_top10_url(uid), json={"song": SONG_A, "rank": 1})
+    a = client.post(_top10_url(uid), json={"song": SONG_A, "rank": 1}).json()
+    b = client.post(_top10_url(uid), json={"song": SONG_B, "rank": 1}).json()
+    assert b["rank"] == 1
 
-    res = client.post(_top10_url(uid), json={"song": SONG_B, "rank": 1})
-    assert res.status_code == 409
+    entries = client.get(_top10_url(uid)).json()
+    by_song = {e["song_id"]: e["rank"] for e in entries}
+    assert by_song[b["song_id"]] == 1
+    assert by_song[a["song_id"]] == 2
 
 
-def test_eleventh_entry_is_rejected(client, session):
+def test_eleventh_entry_pushes_last_out(client, session):
     uid = _register_and_login(client, ALICE)
     for i in range(1, 11):
         res = client.post(_top10_url(uid), json={
@@ -133,7 +137,11 @@ def test_eleventh_entry_is_rejected(client, session):
         "song": {"provider_id": "sp-overflow", "title": "Overflow", "artist": "Filler"},
         "rank": 1,
     })
-    assert res.status_code == 409
+    assert res.status_code == 200
+
+    entries = client.get(_top10_url(uid)).json()
+    assert len(entries) == 10
+    assert entries[0]["rank"] == 1  # new song is first
 
 
 # ── Ownership ─────────────────────────────────────────────────────────
