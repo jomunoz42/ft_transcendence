@@ -359,12 +359,11 @@ if __name__ == "__main__":
         # ------------------------------------------------------------------
         # Notifications (mix of read and unread)
         # ------------------------------------------------------------------
-        _nid = 0
+        _nid = [0]
 
         def _nkey():
-            nonlocal _nid
-            _nid += 1
-            return f"sample:seed:{_nid}"
+            _nid[0] += 1
+            return f"sample:seed:{_nid[0]}"
 
         notifications = [
             # Victor gets notified about comments on his list
