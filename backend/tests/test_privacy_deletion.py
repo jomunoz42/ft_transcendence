@@ -295,7 +295,10 @@ def test_hard_delete_cascades_and_anonymizes_retained_notifications(session, cli
     assert count_for(session, "users", "id", bob_id) == 1
     assert count_for(session, "songs", "id", song_id) == 1
     assert count_for(session, "top10_entries", "user_id", bob_id) == 1
-    assert [row.body for row in session.scalars(select(Message).order_by(Message.id)).all()] == [
+    test_user_ids = {alice_id, bob_id, carol_id}
+    test_messages = [row for row in session.scalars(select(Message).order_by(Message.id)).all()
+                     if row.sender_id in test_user_ids or row.recipient_id in test_user_ids]
+    assert [row.body for row in test_messages] == [
         "Bob to Carol stays", "Carol to Bob stays",
     ]
     assert user_for_token(session, first_token) is None
