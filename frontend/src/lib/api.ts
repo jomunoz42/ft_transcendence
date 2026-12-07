@@ -4,6 +4,28 @@ export type User = {
   avatar_url?: string | null
 }
 
+export const SESSION_EXPIRED_EVENT = 'myplaylist:session-expired'
+
+const publicAuthenticationPaths = new Set([
+  '/api/v1/auth/login',
+  '/api/v1/auth/register',
+  '/api/v1/auth/session',
+])
+
+export function reportSessionExpired(path: string, status: number) {
+  if (status !== 401) {
+    return
+  }
+
+  const requestPath = path.split('?')[0]
+
+  if (publicAuthenticationPaths.has(requestPath)) {
+    return
+  }
+
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+}
+
 export type Song = {
   id?: number
   provider?: string
@@ -215,6 +237,7 @@ export async function api<T>(
   })
 
   if (!response.ok) {
+    reportSessionExpired(path, response.status)
     const detail = await readErrorDetail(response)
 
     const retryAfter = Number(response.headers.get('Retry-After'))

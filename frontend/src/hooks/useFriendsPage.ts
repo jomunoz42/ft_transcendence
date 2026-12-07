@@ -11,6 +11,8 @@ import {
 } from '../lib/api.ts'
 import {
   getActionSuccessMessage,
+  withProfile,
+  withoutProfile,
   type DirectoryProfile,
   type RelationshipAction,
   type RelationshipState,
@@ -41,7 +43,6 @@ export default function useFriendsPage(
 
   const relationshipLoadId = useRef(0)
   const initialRevision = useRef(notificationRevision)
-
   function applyRelationshipData(
     relationships: RelationshipData,
   ) {
@@ -63,13 +64,15 @@ export default function useFriendsPage(
           return
         }
 
-        if (loadId === relationshipLoadId.current) {
-          applyRelationshipData(pageData)
+        if (loadId !== relationshipLoadId.current) {
+          return
         }
+
+        applyRelationshipData(pageData)
         setProfiles(pageData.profiles)
         setError('')
       } catch (reason) {
-        if (cancelled) {
+        if (cancelled || loadId !== relationshipLoadId.current) {
           return
         }
 
@@ -80,7 +83,7 @@ export default function useFriendsPage(
 
         setError(message)
       } finally {
-        if (!cancelled) {
+        if (!cancelled && loadId === relationshipLoadId.current) {
           setLoading(false)
         }
       }
@@ -100,6 +103,8 @@ export default function useFriendsPage(
     if (loadId === relationshipLoadId.current) {
       applyRelationshipData(pageData)
       setProfiles(pageData.profiles)
+      setError('')
+      setLoading(false)
     }
   }
 
@@ -131,6 +136,43 @@ export default function useFriendsPage(
     setActionMessage('')
   }
 
+  function applySuccessfulAction(
+    userId: number,
+    action: RelationshipAction,
+    status: string,
+  ) {
+    const candidates = [
+      ...profiles,
+      ...friends,
+      ...incomingRequests,
+      ...outgoingRequests,
+      ...blockedUsers,
+    ]
+    const profile = candidates.find((item) => item.user_id === userId)
+
+    if (!profile) return
+
+    setFriends((current) => withoutProfile(current, userId))
+    setIncomingRequests((current) => withoutProfile(current, userId))
+    setOutgoingRequests((current) => withoutProfile(current, userId))
+    setBlockedUsers((current) => withoutProfile(current, userId))
+
+    if (action === 'request' && status !== 'accepted') {
+      setOutgoingRequests((current) => withProfile(current, profile))
+      return
+    }
+
+    if (action === 'request' || action === 'accept') {
+      setFriends((current) => withProfile(current, profile))
+      return
+    }
+
+    if (action === 'block') {
+      const blockedProfile = { ...profile, avatar_url: null }
+      setBlockedUsers((current) => withProfile(current, blockedProfile))
+    }
+  }
+
   function toggleAddFriendPanel() {
     setAddFriendOpen((currentValue) => {
       return !currentValue
@@ -155,28 +197,13 @@ export default function useFriendsPage(
     setWorkingUserId(userId)
     clearActionMessages()
 
+    let result: Awaited<ReturnType<typeof performRelationshipAction>>
+
     try {
-      const result = await performRelationshipAction(
+      result = await performRelationshipAction(
         userId,
         action,
       )
-
-      await refreshRelationships(user.id)
-
-      const message = getActionSuccessMessage(
-        action,
-        result.status,
-      )
-
-      setActionMessage(message)
-
-      if (action === 'request') {
-        setQuery('')
-      }
-
-      if (action === 'accept') {
-        setQuery('')
-      }
     } catch (reason) {
       if (
         action === 'request' &&
@@ -195,6 +222,28 @@ export default function useFriendsPage(
       )
 
       setActionError(message)
+      setWorkingUserId(null)
+      return
+    }
+
+    const message = getActionSuccessMessage(
+      action,
+      result.status,
+    )
+
+    setActionMessage(message)
+    applySuccessfulAction(userId, action, result.status)
+
+    if (action === 'request' || action === 'accept') {
+      setQuery('')
+    }
+
+    try {
+      await refreshRelationships(user.id)
+    } catch {
+      setActionError(
+        'Relationship updated, but the latest state could not be refreshed.',
+      )
     } finally {
       setWorkingUserId(null)
     }
