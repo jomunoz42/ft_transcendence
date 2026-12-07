@@ -247,7 +247,7 @@ export default function AuthForm({
   }
 
   return (
-    <section className="auth-form-side">
+    <section className="auth-form-side grid place-items-center">
       <div className="auth-form-wrap">
         <div className="auth-heading">
           <img

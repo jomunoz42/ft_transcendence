@@ -121,7 +121,7 @@ export default function AuthPage({
   }
 
   return (
-    <main id="main-content" className="auth-layout">
+    <main id="main-content" className="auth-layout grid place-items-center">
       <AuthForm
         register={register}
         errors={errors}
