@@ -1,8 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   ApiError,
@@ -99,13 +95,15 @@ export default function useFriendsPage(
 
   async function refreshRelationships(currentUserId: number) {
     const loadId = ++relationshipLoadId.current
-    const pageData = await fetchFriendsPageData(currentUserId)
-    if (loadId === relationshipLoadId.current) {
-      applyRelationshipData(pageData)
-      setProfiles(pageData.profiles)
-      setError('')
-      setLoading(false)
-    }
+    const pageData = await fetchFriendsPageData(currentUserId).catch((reason: unknown) => {
+      if (loadId === relationshipLoadId.current) throw reason
+      return null
+    })
+    if (!pageData || loadId !== relationshipLoadId.current) return
+    applyRelationshipData(pageData)
+    setProfiles(pageData.profiles)
+    setError('')
+    setLoading(false)
   }
 
   useEffect(() => {
@@ -213,6 +211,7 @@ export default function useFriendsPage(
         onWarning(
           'Could not send the request. This person may have blocked you or may no longer be available.',
         )
+        setWorkingUserId(null)
         return
       }
 
