@@ -121,17 +121,16 @@ def update_top10(user_id: int, top10_id: int, data: Top10Update, session: Sessio
 	return entry
 
 def delete_top10(user_id: int, top10_id: int, session: Session):
-	entry = session.query(Top10Entry).filter(
-		and_(Top10Entry.id == top10_id, Top10Entry.user_id == user_id)
-	).populate_existing().with_for_update().first()
+	entries = session.query(Top10Entry).filter(
+		Top10Entry.user_id == user_id
+	).order_by(Top10Entry.id).populate_existing().with_for_update().all()
+	entry = next((e for e in entries if e.id == top10_id), None)
 	if not entry:
 		raise errors.HTTP_404_NOT_FOUND
 	session.delete(entry)
 	session.flush()
 	# Re-compact ranks so there are no gaps
-	remaining = session.query(Top10Entry).filter(
-		Top10Entry.user_id == user_id
-	).order_by(Top10Entry.rank).all()
+	remaining = [e for e in entries if e.id != top10_id]
 	compacted = {e.id: new_rank for new_rank, e in enumerate(remaining, start=1) if e.rank != new_rank}
 	if compacted:
 		with session.begin_nested():
