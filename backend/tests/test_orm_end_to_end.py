@@ -16,11 +16,7 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 SQL_STATEMENT = re.compile(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|DROP|ALTER|TRUNCATE)\b", re.IGNORECASE)
 DRIVER_CALLS = {"exec_driver_sql", "cursor"}
 DRIVERS = ("psycopg", "psycopg2", "asyncpg")
-ALLOWED = {
-    ("main.py", "health", "SELECT 1"),  # /health connection check, reads no data
-    ("sample.py", "_make_avatar", "(tx + 2, ty + 2)"),  # Pillow draw.text(), not SQL
-    ("sample.py", "_make_avatar", "(tx, ty)"),  # Pillow draw.text(), not SQL
-}
+ALLOWED = {("main.py", "health", "SELECT 1")}  # /health connection check, reads no data
 
 
 def raw_sql(source: str, name: str) -> list[tuple[str, str, str]]:
