@@ -41,22 +41,46 @@ from app.external.spotify.Spotify import Spotify
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _make_avatar(letter: str, bg_color: tuple[int, int, int]) -> bytes:
-    """Generate a simple 256x256 colored WebP with a centered letter."""
+def _make_avatar(letter: str, color_a: tuple[int, int, int], color_b: tuple[int, int, int]) -> bytes:
+    """Generate a 256x256 WebP avatar with a diagonal gradient and centered letter."""
+    import math
     from PIL import ImageDraw, ImageFont
 
-    img = Image.new("RGBA", (256, 256), (*bg_color, 255))
+    size = 256
+    img = Image.new("RGBA", (size, size))
+    pixels = img.load()
+
+    # Diagonal gradient from color_a (top-left) to color_b (bottom-right)
+    for y in range(size):
+        for x in range(size):
+            t = (x + y) / (2 * size - 2)
+            r = int(color_a[0] + (color_b[0] - color_a[0]) * t)
+            g = int(color_a[1] + (color_b[1] - color_a[1]) * t)
+            b = int(color_a[2] + (color_b[2] - color_a[2]) * t)
+            pixels[x, y] = (r, g, b, 255)
+
+    # Subtle radial lighten from center
+    cx, cy = size / 2, size / 2
+    max_dist = math.hypot(cx, cy)
+    for y in range(size):
+        for x in range(size):
+            dist = math.hypot(x - cx, y - cy) / max_dist
+            boost = int(35 * (1 - dist * dist))
+            pr, pg, pb, pa = pixels[x, y]
+            pixels[x, y] = (min(pr + boost, 255), min(pg + boost, 255), min(pb + boost, 255), pa)
+
+    # Centered letter with slight shadow
     draw = ImageDraw.Draw(img)
     try:
         font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 120)
     except OSError:
         font = ImageFont.load_default()
     bbox = draw.textbbox((0, 0), letter, font=font)
-    text_w = bbox[2] - bbox[0]
-    text_h = bbox[3] - bbox[1]
-    x = (256 - text_w) / 2 - bbox[0]
-    y = (256 - text_h) / 2 - bbox[1]
-    draw.text((x, y), letter, fill=(255, 255, 255, 255), font=font)
+    tx = (size - (bbox[2] - bbox[0])) / 2 - bbox[0]
+    ty = (size - (bbox[3] - bbox[1])) / 2 - bbox[1]
+    draw.text((tx + 2, ty + 2), letter, fill=(0, 0, 0, 60), font=font)
+    draw.text((tx, ty), letter, fill=(255, 255, 255, 240), font=font)
+
     buf = io.BytesIO()
     img.save(buf, "WEBP", quality=85)
     return buf.getvalue()
@@ -89,19 +113,19 @@ def _notification(recipient_id, actor_id, event_type, message, event_key, read=F
 # ---------------------------------------------------------------------------
 
 ACCOUNTS = [
-    # (email, password, display_name, bio, is_top10_public, avatar_color)
-    ("victor@student.42.fr", "Music4ever!", "Victor", "Coffee enthusiast and weekend explorer.", True, (101, 66, 142)),
-    ("luna@student.42.fr", "Moonlight8", "Luna", "Collecting books, playlists, and good memories.", False, (58, 134, 186)),
-    ("pedro@student.42.fr", "Backend99", "Pedro", "Learning to code, one bug at a time.", True, (76, 153, 89)),
-    ("andre@student.42.fr", "Hik3Trail", "Andre", "Always looking for a new hiking trail.", False, (204, 136, 56)),
-    ("joao@student.42.fr", "Review#42", "Joao", "Design, music, and a little bit of chaos.", True, (192, 72, 72)),
-    ("camille@student.42.fr", "Cr0issant", "Camille", "Fresh croissants and old movies.", False, (168, 100, 160)),
-    ("alex@student.42.fr", "Discover1", "Alex", "Here to discover new favorites.", True, (60, 170, 160)),
-    ("robin@student.42.fr", "Quiet123!", "Robin", None, False, (120, 120, 130)),
-    ("sophie@student.42.fr", "Django#42", "Sophie", "Full-stack dev with a soft spot for vinyl.", True, (200, 100, 120)),
-    ("max@student.42.fr", "Beatmaker", "Max", "If it has bass, I'm in.", True, (80, 80, 180)),
-    ("elena@student.42.fr", "Flamenco8", "Elena", "Flamenco, jazz, and everything loud.", False, (180, 70, 90)),
-    ("niko@student.42.fr", "Synthwave", "Niko", "Retro synths and neon nights.", True, (100, 60, 160)),
+    # (email, password, display_name, bio, is_top10_public, gradient_start, gradient_end)
+    ("victor@student.42.fr", "Music4ever!", "Victor", "Coffee enthusiast and weekend explorer.", True, (101, 66, 142), (160, 100, 200)),
+    ("luna@student.42.fr", "Moonlight8", "Luna", "Collecting books, playlists, and good memories.", False, (30, 90, 160), (80, 180, 220)),
+    ("pedro@student.42.fr", "Backend99", "Pedro", "Learning to code, one bug at a time.", True, (40, 120, 60), (100, 190, 110)),
+    ("andre@student.42.fr", "Hik3Trail", "Andre", "Always looking for a new hiking trail.", False, (180, 100, 30), (220, 170, 70)),
+    ("joao@student.42.fr", "Review#42", "Joao", "Design, music, and a little bit of chaos.", True, (170, 50, 50), (220, 100, 80)),
+    ("camille@student.42.fr", "Cr0issant", "Camille", "Fresh croissants and old movies.", False, (140, 70, 140), (200, 130, 180)),
+    ("alex@student.42.fr", "Discover1", "Alex", "Here to discover new favorites.", True, (30, 140, 130), (80, 200, 180)),
+    ("robin@student.42.fr", "Quiet123!", "Robin", None, False, (90, 90, 100), (150, 150, 160)),
+    ("sophie@student.42.fr", "Django#42", "Sophie", "Full-stack dev with a soft spot for vinyl.", True, (180, 60, 90), (230, 120, 150)),
+    ("max@student.42.fr", "Beatmaker", "Max", "If it has bass, I'm in.", True, (50, 50, 150), (100, 100, 210)),
+    ("elena@student.42.fr", "Flamenco8", "Elena", "Flamenco, jazz, and everything loud.", False, (160, 40, 60), (210, 90, 100)),
+    ("niko@student.42.fr", "Synthwave", "Niko", "Retro synths and neon nights.", True, (70, 30, 140), (140, 80, 200)),
 ]
 
 
@@ -139,8 +163,8 @@ if __name__ == "__main__":
         # ------------------------------------------------------------------
         # Avatars — colored letter badges for most users
         # ------------------------------------------------------------------
-        for user, profile, (_, _, name, _, _, color) in zip(users, profiles, ACCOUNTS):
-            webp = _make_avatar(name[0], color)
+        for user, profile, (_, _, name, _, _, color_a, color_b) in zip(users, profiles, ACCOUNTS):
+            webp = _make_avatar(name[0], color_a, color_b)
             _attach_avatar(session, user, profile, webp)
 
         session.commit()
