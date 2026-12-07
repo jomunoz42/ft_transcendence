@@ -80,3 +80,17 @@ it('keeps notifications usable alongside footer navigation and handles session e
   expect(screen.queryByText('Notification 1')).toBeNull()
   expectLegalFooter()
 })
+
+it('leaves the authenticated shell when a protected request reports session expiry', async () => {
+  notificationsServer([])
+  render(<App />)
+
+  expect(await screen.findByText('Home content')).toBeTruthy()
+
+  act(() => {
+    window.dispatchEvent(new Event('myplaylist:session-expired'))
+  })
+
+  expect(await screen.findByRole('heading', { name: 'Welcome to MyPlaylist' })).toBeTruthy()
+  expect(window.location.pathname).toBe('/login')
+})

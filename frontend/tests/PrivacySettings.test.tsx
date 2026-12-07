@@ -46,10 +46,18 @@ it('reports export authorization and server failures without starting a download
   const fetch = vi.mocked(globalThis.fetch)
   fetch.mockResolvedValue(json({ detail: 'Not authenticated' }, 401))
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click')
-  render(<PrivacySettings onAccountDeleted={vi.fn()} />)
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Download my data' }))
-  expect(await screen.findByText('Not authenticated')).toBeTruthy()
-  expect(click).not.toHaveBeenCalled()
+  const onSessionExpired = vi.fn()
+  window.addEventListener('myplaylist:session-expired', onSessionExpired)
+
+  try {
+    render(<PrivacySettings onAccountDeleted={vi.fn()} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Download my data' }))
+    expect(await screen.findByText('Not authenticated')).toBeTruthy()
+    expect(click).not.toHaveBeenCalled()
+    expect(onSessionExpired).toHaveBeenCalledOnce()
+  } finally {
+    window.removeEventListener('myplaylist:session-expired', onSessionExpired)
+  }
 })
 
 it('requests email, shows expiry and cooldown, requires DELETE, and confirms with a body token', async () => {

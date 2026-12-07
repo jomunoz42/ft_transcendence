@@ -24,6 +24,25 @@ it.each([
   })
 })
 
+it('announces an expired protected session without treating a failed login as expiry', async () => {
+  const onSessionExpired = vi.fn()
+  window.addEventListener('myplaylist:session-expired', onSessionExpired)
+  vi.stubGlobal('fetch', vi.fn(async () => json({ detail: 'Not authenticated' }, 401)))
+
+  try {
+    await expect(api('/api/v1/profiles/me')).rejects.toMatchObject({ status: 401 })
+    expect(onSessionExpired).toHaveBeenCalledOnce()
+
+    await expect(api('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'alice@example.com', password: 'wrong-password' }),
+    })).rejects.toMatchObject({ status: 401 })
+    expect(onSessionExpired).toHaveBeenCalledOnce()
+  } finally {
+    window.removeEventListener('myplaylist:session-expired', onSessionExpired)
+  }
+})
+
 it('shows the backend registration field and reason in the form', async () => {
   const fetch = vi.fn(async () => json({
     detail: { field: 'password', reason: 'must be 8 to 128 characters' },
