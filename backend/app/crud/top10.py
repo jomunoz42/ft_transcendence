@@ -130,7 +130,7 @@ def delete_top10(user_id: int, top10_id: int, session: Session):
 	session.delete(entry)
 	session.flush()
 	# Re-compact ranks so there are no gaps
-	remaining = [e for e in entries if e.id != top10_id]
+	remaining = sorted([e for e in entries if e.id != top10_id], key=lambda e: e.rank)
 	compacted = {e.id: new_rank for new_rank, e in enumerate(remaining, start=1) if e.rank != new_rank}
 	if compacted:
 		with session.begin_nested():
