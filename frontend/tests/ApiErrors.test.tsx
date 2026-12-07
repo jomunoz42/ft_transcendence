@@ -44,7 +44,8 @@ it('shows the backend registration field and reason in the form', async () => {
 })
 
 it('keeps validation feedback visible in the profile settings form', async () => {
-  vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/api/v1/api-keys')) return json([])
     if (init?.method === 'POST') {
       return json({ detail: [{
         loc: ['body', 'display_name'],
@@ -66,7 +67,7 @@ it('keeps validation feedback visible in the profile settings form', async () =>
   await waitFor(() => expect(save).toHaveProperty('disabled', false))
   await user.click(save)
 
-  expect((await screen.findByRole('status')).textContent).toBe(
+  expect(await screen.findByText(
     'display_name: Value error, contains a NUL character',
-  )
+  )).toBeTruthy()
 })

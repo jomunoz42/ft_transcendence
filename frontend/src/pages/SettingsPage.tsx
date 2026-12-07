@@ -4,6 +4,7 @@ import {
 } from 'react'
 
 import SectionHeading from '../components/SectionHeading.tsx'
+import ApiKeySettings from '../components/ApiKeySettings.tsx'
 import PrivacySettings from '../components/PrivacySettings.tsx'
 import AvatarSettings from '../components/AvatarSettings.tsx'
 import {
@@ -254,6 +255,7 @@ export default function SettingsPage({
         </label>
       </section>
 
+      <ApiKeySettings />
       <PrivacySettings onAccountDeleted={onAccountDeleted} />
     </div>
   )

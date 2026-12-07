@@ -23,7 +23,8 @@ function settings() {
 it('waits for the initial profile response before an edit can be submitted', async () => {
   let resolveProfile!: (response: Response) => void
   const pending = new Promise<Response>((resolve) => { resolveProfile = resolve })
-  const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/api/v1/api-keys')) return json([])
     if (init?.method === 'POST') {
       return json({ display_name: 'Edited', bio: 'New bio', is_top10_public: true })
     }
@@ -41,7 +42,10 @@ it('waits for the initial profile response before an edit can be submitted', asy
     expect(control).toHaveProperty('disabled', true)
   }
   await user.click(save)
-  expect(fetch).toHaveBeenCalledTimes(1)
+  const profileReads = fetch.mock.calls.filter(([input]) => {
+    return String(input).includes('/api/v1/profiles/me')
+  })
+  expect(profileReads).toHaveLength(1)
 
   resolveProfile(json({ display_name: 'Authoritative', bio: 'Old bio', is_top10_public: false }))
   await waitFor(() => expect(save).toHaveProperty('disabled', false))
@@ -61,17 +65,23 @@ it('waits for the initial profile response before an edit can be submitted', asy
 })
 
 it('keeps editing and saving disabled when the initial profile read fails', async () => {
-  const fetch = vi.fn(async () => json({ detail: 'Profile unavailable' }, 503))
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).includes('/api/v1/api-keys')) return json([])
+    return json({ detail: 'Profile unavailable' }, 503)
+  })
   vi.stubGlobal('fetch', fetch)
   const user = userEvent.setup()
   settings()
 
-  expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Profile unavailable')
+  expect(await screen.findByText('Profile unavailable')).toBeTruthy()
   expect(screen.getByRole('textbox', { name: 'Display name' })).toHaveProperty('disabled', true)
   expect(screen.getByRole('textbox', { name: 'About you' })).toHaveProperty('disabled', true)
   expect(screen.getByRole('checkbox', { name: /Public Top 10/ })).toHaveProperty('disabled', true)
   const save = screen.getByRole('button', { name: 'Save changes' })
   expect(save).toHaveProperty('disabled', true)
   await user.click(save)
-  expect(fetch).toHaveBeenCalledTimes(1)
+  const profileReads = fetch.mock.calls.filter(([input]) => {
+    return String(input).includes('/api/v1/profiles/me')
+  })
+  expect(profileReads).toHaveLength(1)
 })
