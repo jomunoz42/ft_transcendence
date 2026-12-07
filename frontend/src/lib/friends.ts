@@ -39,6 +39,22 @@ export type Presence = {
   onlineIds: Set<number>
 }
 
+export function withoutProfile(
+  items: DirectoryProfile[],
+  userId: number,
+) {
+  return items.filter((profile) => profile.user_id !== userId)
+}
+
+export function withProfile(
+  items: DirectoryProfile[],
+  profile: DirectoryProfile,
+) {
+  if (items.some((item) => item.user_id === profile.user_id)) return items
+
+  return [...items, profile]
+}
+
 type ActionRequest = {
   path: string
   method: 'POST' | 'DELETE'

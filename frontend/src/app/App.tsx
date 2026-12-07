@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import Shell from '../components/Shell.tsx'
 import LegalFooter from '../components/LegalFooter.tsx'
+import useSessionExpiry from '../hooks/useSessionExpiry.ts'
 import { ApiError, api, type User } from '../lib/api.ts'
 import { loadUserAvatar } from '../lib/currentUser.ts'
 import AuthPage from '../pages/AuthPage.tsx'
@@ -16,11 +17,9 @@ type SessionStatus = { authenticated: boolean }
 
 function getInitialTheme(): Theme {
   const savedTheme = window.localStorage.getItem('myplaylist-theme')
-
   if (savedTheme === 'dark') {
     return 'dark'
   }
-
   return 'light'
 }
 
@@ -41,9 +40,10 @@ export default function App() {
     setPath('/login')
   }, [])
 
+  useSessionExpiry(presence.status, handleSessionExpired)
+
   function handleAuthenticated(authenticatedUser: User) {
     setUser(authenticatedUser)
-
     void loadUserAvatar(authenticatedUser).then((userWithAvatar) => {
       setUser((currentUser) => {
         if (currentUser === null) {

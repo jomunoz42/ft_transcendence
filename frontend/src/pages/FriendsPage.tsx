@@ -21,29 +21,30 @@ export default function FriendsPage({
   const friendsPage = useFriendsPage(user, onWarning, notificationRevision)
 
   function renderActionMessage() {
-    if (friendsPage.actionError) {
-      return (
-        <p
-          className="form-error"
-          role="alert"
-        >
-          {friendsPage.actionError}
-        </p>
-      )
+    if (!friendsPage.actionError && !friendsPage.actionMessage) {
+      return null
     }
 
-    if (friendsPage.actionMessage) {
-      return (
-        <p
-          className="form-note"
-          role="status"
-        >
-          {friendsPage.actionMessage}
-        </p>
-      )
-    }
-
-    return null
+    return (
+      <>
+        {friendsPage.actionError && (
+          <p
+            className="form-error"
+            role="alert"
+          >
+            {friendsPage.actionError}
+          </p>
+        )}
+        {friendsPage.actionMessage && (
+          <p
+            className="form-note"
+            role="status"
+          >
+            {friendsPage.actionMessage}
+          </p>
+        )}
+      </>
+    )
   }
 
   return (
