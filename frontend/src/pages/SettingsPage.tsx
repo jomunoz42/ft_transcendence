@@ -125,11 +125,11 @@ export default function SettingsPage({
 
       setDisplayName(savedDisplayName)
       onDisplayNameChange(savedDisplayName)
-      setSaveMessage('Profile name saved.')
+      setSaveMessage('Profile saved.')
     } catch (error) {
       const message = getErrorMessage(
         error,
-        'Could not save profile name.',
+        'Could not save profile.',
       )
 
       setSaveMessage(message)
@@ -208,18 +208,6 @@ export default function SettingsPage({
           />
         </label>
 
-        <button
-          className="button button-dark"
-          type="button"
-          disabled={saving || !profileReady}
-          onClick={() => {
-            void saveProfile()
-          }}
-        >
-          {saveButtonLabel}
-        </button>
-
-        {renderSaveMessage()}
       </section>
 
       <AvatarSettings
@@ -252,6 +240,19 @@ export default function SettingsPage({
             }}
           />
         </label>
+
+        <button
+          className="button button-dark"
+          type="button"
+          disabled={saving || !profileReady}
+          onClick={() => {
+            void saveProfile()
+          }}
+        >
+          {saveButtonLabel}
+        </button>
+
+        {renderSaveMessage()}
       </section>
 
       <PrivacySettings onAccountDeleted={onAccountDeleted} />

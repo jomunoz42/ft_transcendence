@@ -45,5 +45,6 @@ export async function downloadPrivacyExport(): Promise<'sent' | 'failed'> {
     URL.revokeObjectURL(objectUrl)
   }
 
-  return response.headers.get('X-Confirmation-Email') === 'failed' ? 'failed' : 'sent'
+  if (response.headers.get('X-Confirmation-Email') === 'failed') return 'failed'
+  return 'sent'
 }

@@ -27,7 +27,8 @@ export default function useNotifications(revision: number, onSessionExpired: () 
   const loadRequest = useRef<AbortController | null>(null)
   const readRequest = useRef<AbortController | null>(null)
 
-  const offset = page.revision === revision ? page.offset : 0
+  let offset = 0
+  if (page.revision === revision) offset = page.offset
 
   useEffect(() => {
     if (readingId !== null) return
@@ -55,12 +56,17 @@ export default function useNotifications(revision: number, onSessionExpired: () 
         onSessionExpired()
         return
       }
-      setState((previous) => ({
-        ...previous,
-        items: previous.revision === revision ? previous.items : [],
-        unreadCount: null, revision, loading: false,
-        error: 'Could not refresh notifications. Please try again.',
-      }))
+      setState((previous) => {
+        let items: UserNotification[] = []
+        if (previous.revision === revision) items = previous.items
+
+        return {
+          ...previous,
+          items,
+          unreadCount: null, revision, loading: false,
+          error: 'Could not refresh notifications. Please try again.',
+        }
+      })
     })
 
     return () => request.abort()
@@ -105,7 +111,10 @@ export default function useNotifications(revision: number, onSessionExpired: () 
         return {
           ...previous,
           unreadCount,
-          items: previous.items.map((item) => item.id === id ? { ...item, read_at: updated.read_at } : item),
+          items: previous.items.map((item) => {
+            if (item.id === id) return { ...item, read_at: updated.read_at }
+            return item
+          }),
         }
       })
     } catch (error) {
@@ -139,8 +148,11 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     setPage({ offset: nextOffset, revision })
   }
 
+  let items: UserNotification[] = []
+  if (currentRevision) items = state.items
+
   return {
-    items: currentRevision ? state.items : [],
+    items,
     unreadCount: state.unreadCount,
     loading: !currentRevision || (state.loading && offset === 0),
     loadingMore,

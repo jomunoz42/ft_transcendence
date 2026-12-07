@@ -16,26 +16,30 @@ type Props = {
 export default function RelationshipList({
   title, emptyMessage, profiles, relationship, loading, error, workingUserId, onAction,
 }: Props) {
+  function renderContent() {
+    if (loading) return <p className="social-state">Loading…</p>
+    if (error) return <p className="social-state" role="alert">{error}</p>
+    if (profiles.length === 0) return <p className="social-state">{emptyMessage}</p>
+
+    return (
+      <div className="friend-list">
+        {profiles.map((profile) => (
+          <RequestRow
+            key={profile.user_id}
+            profile={profile}
+            relationship={relationship}
+            working={workingUserId === profile.user_id}
+            onAction={onAction}
+          />
+        ))}
+      </div>
+    )
+  }
+
   return (
     <section className="card friends-card">
       <SectionHeading title={`${title} (${profiles.length})`} />
-      {loading ? <p className="social-state">Loading…</p> : error ? (
-        <p className="social-state" role="alert">{error}</p>
-      ) : profiles.length === 0 ? (
-        <p className="social-state">{emptyMessage}</p>
-      ) : (
-        <div className="friend-list">
-          {profiles.map((profile) => (
-            <RequestRow
-              key={profile.user_id}
-              profile={profile}
-              relationship={relationship}
-              working={workingUserId === profile.user_id}
-              onAction={onAction}
-            />
-          ))}
-        </div>
-      )}
+      {renderContent()}
     </section>
   )
 }
