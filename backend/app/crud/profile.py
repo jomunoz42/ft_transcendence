@@ -50,8 +50,7 @@ def read_profiles(session: Session):
 
 def update_profile(profile_id: int, data: ProfileUpdate, session: Session, current_user: User):
 	profile = session.query(Profile).where(Profile.id == profile_id).first()
-	profileData = data.model_dump(exclude_unset=True, exclude=None)
-	for k, v in profileData.items():
-		setattr(profile, k, v)
-		session.flush()
+	for key, value in data.model_dump(exclude_unset=True).items():
+		setattr(profile, key, value)
+	session.flush()
 	return profile
