@@ -128,3 +128,13 @@ def delete_top10(user_id: int, top10_id: int, session: Session):
 		raise errors.HTTP_404_NOT_FOUND
 	session.delete(entry)
 	session.flush()
+	# Re-compact ranks so there are no gaps
+	remaining = session.query(Top10Entry).filter(
+		Top10Entry.user_id == user_id
+	).order_by(Top10Entry.rank).all()
+	compacted = {e.id: new_rank for new_rank, e in enumerate(remaining, start=1) if e.rank != new_rank}
+	if compacted:
+		with session.begin_nested():
+			session.execute(update(Top10Entry).where(Top10Entry.id.in_(compacted)).values(
+				rank=case(compacted, value=Top10Entry.id)
+			))
