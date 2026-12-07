@@ -53,7 +53,7 @@ it('waits for the initial profile response before an edit can be submitted', asy
   await user.click(visibility)
   await user.click(save)
 
-  await screen.findByText('Profile name saved.')
+  await screen.findByText('Profile saved.')
   const update = fetch.mock.calls.find(([, init]) => init?.method === 'POST')
   expect(JSON.parse(String(update?.[1]?.body))).toEqual({
     display_name: 'Edited', bio: 'New bio', is_top10_public: true,
