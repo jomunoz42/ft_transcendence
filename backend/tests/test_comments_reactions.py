@@ -49,7 +49,7 @@ def test_changing_a_reaction_keeps_one_row(session):
     session.flush()
     session.expire_all()
 
-    rows = session.scalars(select(Top10Reaction).where(Top10Reaction.author_id == author.id)).all()
+    rows = session.scalars(select(Top10Reaction)).all()
     assert [(r.author_id, r.reaction) for r in rows] == [(author.id, "dislike")]
 
 
