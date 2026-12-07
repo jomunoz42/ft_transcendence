@@ -26,7 +26,7 @@ export function reportSessionExpired(path: string, status: number) {
   window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
 }
 
-export type Song = {
+type Song = {
   id?: number
   provider?: string
   provider_id?: string

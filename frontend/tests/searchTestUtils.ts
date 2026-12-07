@@ -1,5 +1,4 @@
 import { screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 
 import type { CatalogSong, SongSearchResponse } from '../src/lib/searchApi.ts'
@@ -69,14 +68,6 @@ export function lastParams(fetch: ReturnType<typeof mockServer>) {
 
 export function button(name: string) {
   return screen.getByRole<HTMLButtonElement>('button', { name })
-}
-
-export async function submitSearch(
-  user: ReturnType<typeof userEvent.setup>,
-  query = 'Result',
-) {
-  await user.type(screen.getByLabelText('Search title, artist or album'), query)
-  await user.click(button('Search'))
 }
 
 export function multiPage(params: URLSearchParams) {

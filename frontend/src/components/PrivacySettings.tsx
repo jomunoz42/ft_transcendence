@@ -31,9 +31,13 @@ export default function PrivacySettings({ onAccountDeleted }: Props) {
   }, [cooldownUntil, now])
 
   const remainingSeconds = Math.max(0, Math.ceil((cooldownUntil - now) / 1000))
-  const cooldownText = remainingSeconds > 0
-    ? `You can request another email in ${Math.ceil(remainingSeconds / 60)} minute${remainingSeconds > 60 ? 's' : ''}.`
-    : 'You can request another email after a five-minute cooldown.'
+  let cooldownText = 'You can request another email after a five-minute cooldown.'
+  if (remainingSeconds > 0) {
+    const remainingMinutes = Math.ceil(remainingSeconds / 60)
+    let unit = 'minute'
+    if (remainingSeconds > 60) unit = 'minutes'
+    cooldownText = `You can request another email in ${remainingMinutes} ${unit}.`
+  }
 
   async function exportData() {
     if (busy.current) return
@@ -42,9 +46,11 @@ export default function PrivacySettings({ onAccountDeleted }: Props) {
     setExportMessage('')
     try {
       const emailStatus = await downloadPrivacyExport()
-      setExportMessage(emailStatus === 'failed'
-        ? 'Your data was downloaded. The confirmation email could not be sent.'
-        : 'Your data was downloaded. A confirmation email was attempted.')
+      let message = 'Your data was downloaded. A confirmation email was attempted.'
+      if (emailStatus === 'failed') {
+        message = 'Your data was downloaded. The confirmation email could not be sent.'
+      }
+      setExportMessage(message)
     } catch (error) {
       setExportMessage(getErrorMessage(error, 'Could not download your data.'))
     } finally {
@@ -108,6 +114,18 @@ export default function PrivacySettings({ onAccountDeleted }: Props) {
     setDeletionMessage('Deletion was not confirmed. Your account remains active.')
   }
 
+  let exportButtonText = 'Download my data'
+  if (exporting) exportButtonText = 'Preparing download…'
+
+  let requestButtonText = 'Email me a deletion token'
+  if (requesting) requestButtonText = 'Sending email…'
+
+  let expiryText = 'Tokens expire 15 minutes after the email request.'
+  if (expiresAt) expiryText = `The token expires ${new Date(expiresAt).toLocaleString()}.`
+
+  let confirmButtonText = 'Permanently delete account'
+  if (confirming) confirmButtonText = 'Deleting account…'
+
   return (
     <section className="card settings-card settings-privacy-card">
       <SectionHeading eyebrow="YOUR DATA" title="Privacy and account" />
@@ -117,7 +135,7 @@ export default function PrivacySettings({ onAccountDeleted }: Props) {
         <p>The JSON download includes your account and profile, Top 10, friendships, blocks, comments, reactions, received notifications, and messages you sent or received. It excludes passwords, sessions, and other people’s private information.</p>
         <p>We attempt to email a confirmation. Your download remains available if that email fails.</p>
         <button className="button button-outline" type="button" disabled={exporting || requesting || confirming} onClick={() => void exportData()}>
-          {exporting ? 'Preparing download…' : 'Download my data'}
+          {exportButtonText}
         </button>
         {exportMessage && <p role="status" className="settings-save-message">{exportMessage}</p>}
       </div>
@@ -127,7 +145,7 @@ export default function PrivacySettings({ onAccountDeleted }: Props) {
         <p>Deletion is permanent. Your profile, Top 10, comments, reactions, friendships, blocks, messages, notifications, and sessions will be removed. Shared songs and other people’s accounts remain.</p>
         <p>We send a confirmation token to your account email. It expires after 15 minutes. {cooldownText}</p>
         <button className="button button-outline" type="button" disabled={requesting || confirming || exporting || remainingSeconds > 0} onClick={() => void requestDeletion()}>
-          {requesting ? 'Sending email…' : 'Email me a deletion token'}
+          {requestButtonText}
         </button>
         {!deletionOpen && (
           <button className="text-button privacy-existing-token" type="button" disabled={requesting || confirming} onClick={() => {
@@ -140,9 +158,7 @@ export default function PrivacySettings({ onAccountDeleted }: Props) {
 
         {deletionOpen && (
           <div className="privacy-confirmation">
-            <p>{expiresAt
-              ? `The token expires ${new Date(expiresAt).toLocaleString()}.`
-              : 'Tokens expire 15 minutes after the email request.'} If you did not request deletion, cancel or leave this page. No account data is deleted without confirmation.</p>
+            <p>{expiryText} If you did not request deletion, cancel or leave this page. No account data is deleted without confirmation.</p>
             <label className="field-label">
               Token from your email
               <input type="password" autoComplete="off" spellCheck={false} maxLength={2048} value={token} disabled={confirming} onChange={(event) => setToken(event.target.value)} />
@@ -154,7 +170,7 @@ export default function PrivacySettings({ onAccountDeleted }: Props) {
             <div className="privacy-buttons">
               <button className="button button-outline" type="button" disabled={confirming} onClick={cancelDeletion}>Cancel</button>
               <button className="button button-dark" type="button" disabled={confirming || phrase !== 'DELETE' || !token.trim()} onClick={() => void confirmDeletion()}>
-                {confirming ? 'Deleting account…' : 'Permanently delete account'}
+                {confirmButtonText}
               </button>
             </div>
           </div>

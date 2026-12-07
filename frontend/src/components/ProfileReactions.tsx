@@ -38,15 +38,19 @@ export default function ProfileReactions({
     let changed = false
 
     try {
-      await api(`/api/v1/profiles/${userId}/reactions`, reaction === null
-        ? { method: 'DELETE' }
-        : { method: 'POST', body: JSON.stringify({ reaction }) })
+      let request: RequestInit = { method: 'DELETE' }
+      if (reaction !== null) {
+        request = { method: 'POST', body: JSON.stringify({ reaction }) }
+      }
+      await api(`/api/v1/profiles/${userId}/reactions`, request)
       changed = true
       await onReload()
     } catch (reason) {
-      setActionMessage(changed
-        ? 'Reaction changed, but the page could not refresh. Reload to see the latest totals.'
-        : getErrorMessage(reason, 'Could not update your reaction.'))
+      let message = getErrorMessage(reason, 'Could not update your reaction.')
+      if (changed) {
+        message = 'Reaction changed, but the page could not refresh. Reload to see the latest totals.'
+      }
+      setActionMessage(message)
     } finally {
       setBusy(false)
     }
@@ -56,18 +60,27 @@ export default function ProfileReactions({
     <section className="card social-card reaction-card" aria-busy={busy}>
       <SectionHeading eyebrow="YOUR TAKE" title="Reactions" />
       <div className="reaction-actions">
-        {(['like', 'dislike'] as const).map((reaction) => (
-          <button
-            key={reaction}
-            className="button button-outline reaction-button"
-            type="button"
-            aria-pressed={currentReaction === reaction}
-            disabled={busy || user.id === userId}
-            onClick={() => void changeReaction(reaction)}
-          >
-            {reaction === 'like' ? 'Like' : 'Dislike'} · {reaction === 'like' ? likes : dislikes}
-          </button>
-        ))}
+        {(['like', 'dislike'] as const).map((reaction) => {
+          let label = 'Dislike'
+          let count = dislikes
+          if (reaction === 'like') {
+            label = 'Like'
+            count = likes
+          }
+
+          return (
+            <button
+              key={reaction}
+              className="button button-outline reaction-button"
+              type="button"
+              aria-pressed={currentReaction === reaction}
+              disabled={busy || user.id === userId}
+              onClick={() => void changeReaction(reaction)}
+            >
+              {label} · {count}
+            </button>
+          )
+        })}
         {currentReaction && (
           <button
             className="text-button"

@@ -37,7 +37,17 @@ export default function NotificationBell({
   const titleId = useId()
   const { unreadCount, loading, loadingMore, readingId, error, actionError, items } = notifications
   const busy = loading || loadingMore || readingId !== null
-  const label = unreadCount === null ? 'Notifications, unread count unavailable' : `Notifications, ${unreadCount} unread`
+  let label = 'Notifications, unread count unavailable'
+  let badgeText: string | number = ''
+  let unreadStatus = ''
+  let toolbarStatus = 'Unread count unavailable'
+  if (unreadCount !== null) {
+    label = `Notifications, ${unreadCount} unread`
+    badgeText = unreadCount
+    unreadStatus = `${unreadCount} unread notifications`
+    toolbarStatus = `${unreadCount} unread`
+    if (unreadCount > 99) badgeText = '99+'
+  }
 
   function loadOlderOnScroll(event: UIEvent<HTMLElement>) {
     const container = event.currentTarget
@@ -89,10 +99,10 @@ export default function NotificationBell({
           setOpen(!open)
         }}>
         <img src={bellIcon} alt="" aria-hidden="true" />
-        {unreadCount !== null && unreadCount > 0 && <span className="notification-badge" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+        {unreadCount !== null && unreadCount > 0 && <span className="notification-badge" aria-hidden="true">{badgeText}</span>}
         {error && <span className="notification-badge" aria-hidden="true">!</span>}
       </button>
-      <span className="sr-only" role="status">{unreadCount !== null ? `${unreadCount} unread notifications` : ''}</span>
+      <span className="sr-only" role="status">{unreadStatus}</span>
 
       {open && (
         <section ref={panel} id={panelId} className="notification-panel" aria-labelledby={titleId}
@@ -101,7 +111,7 @@ export default function NotificationBell({
             <h2 id={titleId}>Notifications</h2>
           </div>
           <div className="notification-toolbar">
-            <span>{unreadCount === null ? 'Unread count unavailable' : `${unreadCount} unread`}</span>
+            <span>{toolbarStatus}</span>
             <button type="button" className="text-button" onClick={notifications.refresh} disabled={busy}>Refresh</button>
           </div>
           {connectionStatus === 'reconnecting' && <p className="notification-state">Live updates are reconnecting. You can still refresh saved notifications.</p>}
@@ -113,23 +123,34 @@ export default function NotificationBell({
           {actionError && <p className="notification-error" role="alert">{actionError}</p>}
           {!loading && !error && items.length === 0 && <p className="notification-state">No notifications yet.</p>}
           <ul className="notification-list" aria-label="Recent notifications" aria-busy={loading || loadingMore}>
-            {items.map((item) => (
-              <li key={item.id} className={`notification-item${item.read_at === null ? ' notification-unread' : ''}`}>
-                <p className="notification-message">{item.message}</p>
-                <div className="notification-meta">
-                  <time dateTime={item.created_at}>{timestamp(item.created_at)}</time>
-                  <span>{item.read_at === null ? 'Unread' : 'Read'}</span>
-                </div>
-                {item.read_at === null && <button type="button" className="text-button" disabled={busy}
-                  onClick={(event) => {
-                    lastReadButton.current = event.currentTarget
-                    void notifications.markRead(item.id)
-                  }}
-                  aria-label={`Mark as read: ${item.message}`}>
-                  {readingId === item.id ? 'Marking as read…' : 'Mark as read'}
-                </button>}
-              </li>
-            ))}
+            {items.map((item) => {
+              let itemClass = 'notification-item'
+              let readStatus = 'Read'
+              let buttonText = 'Mark as read'
+              if (item.read_at === null) {
+                itemClass += ' notification-unread'
+                readStatus = 'Unread'
+              }
+              if (readingId === item.id) buttonText = 'Marking as read…'
+
+              return (
+                <li key={item.id} className={itemClass}>
+                  <p className="notification-message">{item.message}</p>
+                  <div className="notification-meta">
+                    <time dateTime={item.created_at}>{timestamp(item.created_at)}</time>
+                    <span>{readStatus}</span>
+                  </div>
+                  {item.read_at === null && <button type="button" className="text-button" disabled={busy}
+                    onClick={(event) => {
+                      lastReadButton.current = event.currentTarget
+                      void notifications.markRead(item.id)
+                    }}
+                    aria-label={`Mark as read: ${item.message}`}>
+                    {buttonText}
+                  </button>}
+                </li>
+              )
+            })}
           </ul>
           {loadingMore && <p className="notification-state" role="status">Loading older notifications…</p>}
           {notifications.hasOlder && <button type="button" className="button button-outline"

@@ -63,9 +63,10 @@ export default function ProfileComments({
       setCommentBody('')
       await onReload()
     } catch (reason) {
-      const message = posted
-        ? 'Comment posted, but the page could not refresh. Reload to see the latest comments.'
-        : getErrorMessage(reason, 'Could not post your comment.')
+      let message = getErrorMessage(reason, 'Could not post your comment.')
+      if (posted) {
+        message = 'Comment posted, but the page could not refresh. Reload to see the latest comments.'
+      }
 
       setActionMessage(message)
     } finally {
@@ -95,9 +96,11 @@ export default function ProfileComments({
       setEditBody('')
       await onReload()
     } catch (reason) {
-      setActionMessage(updated
-        ? 'Comment updated, but the page could not refresh. Reload to see the latest comments.'
-        : getErrorMessage(reason, 'Could not update your comment.'))
+      let message = getErrorMessage(reason, 'Could not update your comment.')
+      if (updated) {
+        message = 'Comment updated, but the page could not refresh. Reload to see the latest comments.'
+      }
+      setActionMessage(message)
     } finally {
       setBusy(false)
     }
@@ -119,9 +122,10 @@ export default function ProfileComments({
       deleted = true
       await onReload()
     } catch (reason) {
-      const message = deleted
-        ? 'Comment deleted, but the page could not refresh. Reload to see the latest comments.'
-        : getErrorMessage(reason, 'Could not delete your comment.')
+      let message = getErrorMessage(reason, 'Could not delete your comment.')
+      if (deleted) {
+        message = 'Comment deleted, but the page could not refresh. Reload to see the latest comments.'
+      }
 
       setActionMessage(message)
     } finally {
@@ -177,36 +181,39 @@ export default function ProfileComments({
       )
     }
 
+    function renderCommentBody(comment: ProfileComment) {
+      if (editingId !== comment.id) return <p>{comment.body}</p>
+
+      return (
+        <form className="comment-form comment-edit-form" onSubmit={saveComment}>
+          <label htmlFor={`comment-edit-${comment.id}`}>Edit your comment</label>
+          <textarea
+            id={`comment-edit-${comment.id}`}
+            value={editBody}
+            rows={3}
+            maxLength={2000}
+            onChange={(event) => setEditBody(event.target.value)}
+          />
+          <div className="comment-actions">
+            <button className="button button-dark" type="submit" disabled={busy || !editBody.trim()}>
+              Save comment
+            </button>
+            <button
+              className="text-button"
+              type="button"
+              disabled={busy}
+              onClick={() => setEditingId(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )
+    }
+
     return comments.map((comment) => (
-      <article
-        className="comment-item"
-        key={comment.id}
-      >
-        {editingId === comment.id ? (
-          <form className="comment-form comment-edit-form" onSubmit={saveComment}>
-            <label htmlFor={`comment-edit-${comment.id}`}>Edit your comment</label>
-            <textarea
-              id={`comment-edit-${comment.id}`}
-              value={editBody}
-              rows={3}
-              maxLength={2000}
-              onChange={(event) => setEditBody(event.target.value)}
-            />
-            <div className="comment-actions">
-              <button className="button button-dark" type="submit" disabled={busy || !editBody.trim()}>
-                Save comment
-              </button>
-              <button
-                className="text-button"
-                type="button"
-                disabled={busy}
-                onClick={() => setEditingId(null)}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : <p>{comment.body}</p>}
+      <article className="comment-item" key={comment.id}>
+        {renderCommentBody(comment)}
 
         <small>
           Listener #{comment.author_id}
