@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 
@@ -37,6 +37,12 @@ it('waits for the initial profile response before an edit can be submitted', asy
   const bio = screen.getByRole('textbox', { name: 'About you' })
   const visibility = screen.getByRole('checkbox', { name: /Public Top 10/ })
   const save = screen.getByRole('button', { name: 'Save changes' })
+  const visibilitySection = visibility.closest('section')
+
+  expect(visibilitySection).not.toBeNull()
+  expect(within(visibilitySection as HTMLElement).getByRole('button', {
+    name: 'Save changes',
+  })).toBe(save)
   for (const control of [name, bio, visibility, save]) {
     expect(control).toHaveProperty('disabled', true)
   }
@@ -53,7 +59,7 @@ it('waits for the initial profile response before an edit can be submitted', asy
   await user.click(visibility)
   await user.click(save)
 
-  await screen.findByText('Profile name saved.')
+  await screen.findByText('Profile saved.')
   const update = fetch.mock.calls.find(([, init]) => init?.method === 'POST')
   expect(JSON.parse(String(update?.[1]?.body))).toEqual({
     display_name: 'Edited', bio: 'New bio', is_top10_public: true,

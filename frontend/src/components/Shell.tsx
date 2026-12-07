@@ -67,7 +67,7 @@ export default function Shell({
   }
 
   return (
-    <div className="app-shell min-h-screen">
+    <div className="app-shell">
       <a
         className="skip-link"
         href="#main-content"
@@ -81,7 +81,7 @@ export default function Shell({
         onLogout={onLogout}
       />
 
-      <div className="main-column min-h-screen min-w-0">
+      <div className="main-column">
         <header className="topbar">
           <div>
             <h1>{pageTitle}</h1>

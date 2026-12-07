@@ -131,7 +131,7 @@ it('shows outgoing requests and cancels them after server success', async () => 
 })
 
 it('refreshes relationship state on notification revisions and focus', async () => {
-  const { state } = relationshipServer()
+  const { state, fetch } = relationshipServer()
   const view = render(page())
   await screen.findByRole('heading', { name: 'Blocked users (1)' })
   state.blocked = []
@@ -140,8 +140,11 @@ it('refreshes relationship state on notification revisions and focus', async () 
   await screen.findByRole('heading', { name: 'Blocked users (0)' })
   await screen.findByRole('heading', { name: 'Outgoing requests (0)' })
   state.blocked = [bob]
+  const requestsBeforeFocus = fetch.mock.calls.length
+  fireEvent(document, new Event('visibilitychange'))
   fireEvent.focus(window)
   await screen.findByRole('heading', { name: 'Blocked users (1)' })
+  expect(fetch.mock.calls.length).toBe(requestsBeforeFocus + 4)
 })
 
 it('ignores an initial directory response after a newer refresh completes', async () => {

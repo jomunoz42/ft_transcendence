@@ -16,6 +16,13 @@ type PresenceMessage =
   | { type: 'notification'; data: { id: number } }
   | { type: 'messages_changed'; data: Record<string, never> }
 
+type PresenceState = {
+  status: PresenceStatus
+  onlineIds: Set<number>
+  notificationRevision: number
+  messagesRevision: number
+}
+
 function parsePresenceMessage(value: unknown): PresenceMessage | null {
   if (typeof value !== 'string') return null
 
@@ -61,7 +68,7 @@ function parsePresenceMessage(value: unknown): PresenceMessage | null {
   return null
 }
 
-export function useWebSocket(enabled: boolean, userId?: number) {
+export function useWebSocket(enabled: boolean, userId?: number): PresenceState {
   const [status, setStatus] = useState<PresenceStatus>('disabled')
   const [onlineIds, setOnlineIds] = useState<Set<number>>(() => new Set())
   const [notificationRevision, setNotificationRevision] = useState(0)
@@ -106,7 +113,9 @@ export function useWebSocket(enabled: boolean, userId?: number) {
     const connect = async () => {
       if (stopped) return
       clearRetryTimer()
-      markUnknown(attempts === 0 ? 'connecting' : 'reconnecting')
+      let nextStatus: PresenceStatus = 'reconnecting'
+      if (attempts === 0) nextStatus = 'connecting'
+      markUnknown(nextStatus)
 
       try {
         const response = await fetch('/api/v1/auth/me', {
@@ -207,5 +216,9 @@ export function useWebSocket(enabled: boolean, userId?: number) {
     }
   }, [enabled, userId])
 
-  return { status: enabled ? status : 'disabled', onlineIds: enabled ? onlineIds : emptyOnlineIds, notificationRevision, messagesRevision }
+  if (!enabled) {
+    return { status: 'disabled', onlineIds: emptyOnlineIds, notificationRevision, messagesRevision }
+  }
+
+  return { status, onlineIds, notificationRevision, messagesRevision }
 }

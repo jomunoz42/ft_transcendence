@@ -1,4 +1,4 @@
-export type FieldName =
+type FieldName =
   | 'display_name'
   | 'email'
   | 'password'

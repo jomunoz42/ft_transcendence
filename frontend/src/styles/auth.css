@@ -1,4 +1,6 @@
 .auth-layout {
+  display: grid;
+  place-items: center;
   grid-template-columns: 1fr;
 
   min-height: 100vh;
@@ -8,6 +10,8 @@
 }
 
 .auth-form-side {
+  display: grid;
+  place-items: center;
   width: min(100%, 480px);
   padding: 36px;
 

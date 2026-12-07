@@ -122,10 +122,8 @@ export default function useFriendsPage(
     }
 
     window.addEventListener('focus', refreshOnFocus)
-    document.addEventListener('visibilitychange', refreshOnFocus)
     return () => {
       window.removeEventListener('focus', refreshOnFocus)
-      document.removeEventListener('visibilitychange', refreshOnFocus)
     }
   }, [user.id])
 

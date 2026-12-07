@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
+import HomeRightRail from '../components/HomeRightRail.tsx'
 import HomeTop10Section from '../components/HomeTop10Section.tsx'
-import ProfileCard from '../components/ProfileCard.tsx'
-import ProfileComments from '../components/ProfileComments.tsx'
-import ProfileReactions from '../components/ProfileReactions.tsx'
-import { api, getErrorMessage, type ProfileData, type User } from '../lib/api.ts'
+import { getErrorMessage, type ProfileData, type User } from '../lib/api.ts'
 import {
   createTop10Draft,
   moveTop10Draft,
@@ -20,14 +18,12 @@ import {
   type SpotifySong,
 } from '../lib/top10Api.ts'
 import type { PresenceStatus } from '../websocket/useWebSocket.ts'
-import type { ApiFriend } from '../lib/friends.ts'
 
 type HomePageProps = {
   user: User
   presenceStatus: PresenceStatus
   notificationRevision?: number
 }
-
 export default function HomePage({
   user,
   presenceStatus,
@@ -44,11 +40,9 @@ export default function HomePage({
   const [addingSong, setAddingSong] = useState(false)
   const [top10Message, setTop10Message] = useState('')
   const [top10ActionError, setTop10ActionError] = useState('')
-  const [friendCount, setFriendCount] = useState<number | null>(null)
   const removeRequest = useRef<AbortController | null>(null)
   const profileRequestId = useRef(0)
   const profileLoading = useRef(true)
-
   function beginProfileLoad() {
     const requestId = ++profileRequestId.current
     profileLoading.current = true
@@ -72,29 +66,6 @@ export default function HomePage({
     profileLoading.current = false
     setLoading(false)
   }
-
-  useEffect(() => {
-    let active = true
-    const requests = new AbortController()
-    async function refreshCount() {
-      try {
-        const friends = await api<ApiFriend[]>('/api/v1/friends', { signal: requests.signal })
-        if (active) setFriendCount(friends.length)
-      } catch {
-        if (active) setFriendCount(null)
-      }
-    }
-    function onFocus() {
-      if (document.visibilityState !== 'hidden') void refreshCount()
-    }
-    void refreshCount()
-    window.addEventListener('focus', onFocus)
-    return () => {
-      active = false
-      requests.abort()
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [user.id, notificationRevision])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -215,12 +186,6 @@ export default function HomePage({
     }
   }
 
-  function spotifySongInTop10(song: SpotifySong) {
-    const entries = profile?.top10_entries ?? []
-
-    return Boolean(findSpotifyTop10Entry(entries, song))
-  }
-
   async function removeSong(index: number) {
     const song = draft[index]
 
@@ -285,13 +250,6 @@ export default function HomePage({
     }
   }
 
-  function moveSong(index: number, direction: -1 | 1) {
-    if (profileLoading.current || error) return
-    setDraft((currentDraft) => {
-      return moveTop10Draft(currentDraft, index, direction)
-    })
-  }
-
   async function saveTop10(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (profileLoading.current || error || !Array.isArray(profile?.top10_entries)) return
@@ -332,37 +290,26 @@ export default function HomePage({
         onOpenPicker={openPicker}
         onClosePicker={closePicker}
         onSelectSong={addSong}
-        isSongSelected={spotifySongInTop10}
+        isSongSelected={(song) => Boolean(findSpotifyTop10Entry(
+          profile?.top10_entries ?? [],
+          song,
+        ))}
         onSubmit={saveTop10}
-        onMoveSong={moveSong}
+        onMoveSong={(index, direction) => {
+          if (profileLoading.current || error) return
+          setDraft((currentDraft) => moveTop10Draft(currentDraft, index, direction))
+        }}
         onRemoveSong={removeSong}
       />
 
-      <aside className="right-rail">
-        <ProfileCard
-          user={user}
-          profile={profile}
-          presenceStatus={presenceStatus}
-          friendCount={friendCount}
-        />
-        {profile && !error && (
-          <>
-            <ProfileComments
-              user={user}
-              userId={user.id}
-              comments={profile.comments}
-              canViewTop10={Array.isArray(profile.comments)}
-              onReload={refreshProfile}
-            />
-            <ProfileReactions
-              user={user}
-              userId={user.id}
-              reactions={profile.reactions}
-              onReload={refreshProfile}
-            />
-          </>
-        )}
-      </aside>
+      <HomeRightRail
+        user={user}
+        profile={profile}
+        presenceStatus={presenceStatus}
+        notificationRevision={notificationRevision}
+        error={error}
+        onReload={refreshProfile}
+      />
     </div>
   )
 }

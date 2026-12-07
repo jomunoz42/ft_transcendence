@@ -1,5 +1,1 @@
-/* Tailwind utilities complement the existing MyPlaylist component and theme CSS.
-   Omit Preflight so native controls and the established styles stay intact. */
-@import 'tailwindcss/theme.css';
-@import 'tailwindcss/utilities.css';
 @import './styles/app.css';
