@@ -50,7 +50,7 @@ function server(options: {
 
     if (path === `/api/v1/profiles/${ownerId}/reactions`) {
       if (method === 'POST') {
-        reactions = [{ id: 8, author_id: viewerId, reaction: (body as { reaction: 'like' | 'dislike' }).reaction },
+        reactions = [{ id: 8, author_id: viewerId, author_name: null, reaction: (body as { reaction: 'like' | 'dislike' }).reaction },
           ...reactions.filter((reaction) => reaction.author_id !== viewerId)]
         return json(reactions[0])
       }
@@ -61,7 +61,7 @@ function server(options: {
     }
 
     if (path === `/api/v1/profiles/${ownerId}/comments` && method === 'POST') {
-      const comment = { id: 11, author_id: viewerId, body: (body as { body: string }).body }
+      const comment = { id: 11, author_id: viewerId, author_name: null, body: (body as { body: string }).body }
       comments = [comment, ...comments]
       return json(comment)
     }
@@ -95,7 +95,7 @@ function server(options: {
 }
 
 it('creates, changes and removes a reaction using refreshed profile totals', async () => {
-  const api = server({ reactions: [{ id: 4, author_id: 3, reaction: 'like' }] })
+  const api = server({ reactions: [{ id: 4, author_id: 3, author_name: null, reaction: 'like' }] })
   const user = userEvent.setup()
   expect(await screen.findByRole('button', { name: 'Like · 1' })).toBeTruthy()
 
@@ -117,7 +117,7 @@ it('creates, changes and removes a reaction using refreshed profile totals', asy
 })
 
 it('keeps the previous reaction and shows an error when the server rejects an update', async () => {
-  const api = server({ reactions: [{ id: 8, author_id: 2, reaction: 'like' }] })
+  const api = server({ reactions: [{ id: 8, author_id: 2, author_name: null, reaction: 'like' }] })
   const user = userEvent.setup()
   await screen.findByRole('button', { name: 'Like · 1', pressed: true })
   api.failNext('POST', '/api/v1/profiles/1/reactions', 403)
@@ -139,7 +139,7 @@ it('distinguishes a successful reaction from a failed profile refresh', async ()
 })
 
 it('lets an author edit their comment and renders submitted markup as text', async () => {
-  const api = server({ comments: [{ id: 5, author_id: 2, body: 'Original' }] })
+  const api = server({ comments: [{ id: 5, author_id: 2, author_name: null, body: 'Original' }] })
   const user = userEvent.setup()
   await screen.findByText('Original')
   await user.click(screen.getByRole('button', { name: 'Edit comment 5' }))
@@ -154,7 +154,7 @@ it('lets an author edit their comment and renders submitted markup as text', asy
 })
 
 it('preserves the edit and original text after a rejected request', async () => {
-  const api = server({ comments: [{ id: 5, author_id: 2, body: 'Original' }] })
+  const api = server({ comments: [{ id: 5, author_id: 2, author_name: null, body: 'Original' }] })
   const user = userEvent.setup()
   await screen.findByText('Original')
   await user.click(screen.getByRole('button', { name: 'Edit comment 5' }))
@@ -167,7 +167,7 @@ it('preserves the edit and original text after a rejected request', async () => 
 })
 
 it('lets the Top 10 owner moderate but not edit another author’s comment', async () => {
-  server({ viewerId: 1, comments: [{ id: 5, author_id: 2, body: 'Guest comment' }] })
+  server({ viewerId: 1, comments: [{ id: 5, author_id: 2, author_name: null, body: 'Guest comment' }] })
   const user = userEvent.setup()
   await screen.findByText('Guest comment')
   expect(screen.queryByRole('button', { name: 'Edit comment 5' })).toBeNull()
@@ -177,7 +177,7 @@ it('lets the Top 10 owner moderate but not edit another author’s comment', asy
 })
 
 it('hides other users’ controls and preserves comments after rejected moderation', async () => {
-  const api = server({ viewerId: 3, comments: [{ id: 5, author_id: 2, body: 'Guest comment' }] })
+  const api = server({ viewerId: 3, comments: [{ id: 5, author_id: 2, author_name: null, body: 'Guest comment' }] })
   await screen.findByText('Guest comment')
   expect(screen.queryByRole('button', { name: 'Delete comment 5' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Edit comment 5' })).toBeNull()
