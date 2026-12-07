@@ -33,7 +33,6 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     if (readingId !== null) return
     const request = new AbortController()
     loadRequest.current = request
-    setState((previous) => ({ ...previous, loading: true, error: '' }))
 
     void fetchNotifications(offset, request.signal).then((result) => {
       if (request.signal.aborted) return
@@ -73,6 +72,7 @@ export default function useNotifications(revision: number, onSessionExpired: () 
 
   function retry() {
     setActionError('')
+    setState((previous) => ({ ...previous, loading: true, error: '' }))
     setRefreshVersion((value) => value + 1)
   }
 
@@ -136,6 +136,7 @@ export default function useNotifications(revision: number, onSessionExpired: () 
       return
     }
     const nextOffset = Math.min(MAX_NOTIFICATION_OFFSET, offset + NOTIFICATION_PAGE_SIZE)
+    setState((previous) => ({ ...previous, loading: true, error: '' }))
     setPage({ offset: nextOffset, revision })
   }
 
