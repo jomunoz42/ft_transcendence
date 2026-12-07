@@ -6,8 +6,8 @@ top-10 lists, comments, reactions, messages, notifications, and API keys.
 Usage:
     docker compose exec backend python -m app.sample
 
-The script is idempotent-ish: it bails out early if any user email already
-exists, so running it twice on the same database is harmless.
+The script wipes all existing data and re-seeds from scratch, so it is
+safe to run multiple times.
 """
 
 import hashlib
@@ -24,15 +24,18 @@ from app.db.models import (
     ApiKey,
     Avatar,
     Block,
+    DeletionRequest,
     Friendship,
     Message,
     Notification,
+    OAuthAccount,
     Profile,
     Song,
     Top10Comment,
     Top10Entry,
     Top10Reaction,
     User,
+    UserSession,
 )
 from app.external.spotify.Spotify import Spotify
 
@@ -133,12 +136,24 @@ if __name__ == "__main__":
     with SessionLocal() as session:
 
         # ------------------------------------------------------------------
+        # Wipe existing data (child tables first to respect FK constraints)
+        # ------------------------------------------------------------------
+        for model in (
+            DeletionRequest, Notification, ApiKey, UserSession, OAuthAccount,
+            Message, Top10Reaction, Top10Comment, Top10Entry,
+            Block, Friendship, Avatar, Song, Profile, User,
+        ):
+            session.query(model).delete()
+        session.commit()
+        print("Cleared all existing data")
+
+        # ------------------------------------------------------------------
         # Users & profiles
         # ------------------------------------------------------------------
         users: list[User] = []
         profiles: list[Profile] = []
 
-        for email, pwd, name, bio, public, _ in ACCOUNTS:
+        for email, pwd, name, bio, public, _, _ in ACCOUNTS:
             u = User(email=email, password_hash=hash_password(pwd))
             session.add(u)
             session.flush()
