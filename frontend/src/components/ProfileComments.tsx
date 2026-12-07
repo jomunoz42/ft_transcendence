@@ -209,7 +209,7 @@ export default function ProfileComments({
         ) : <p>{comment.body}</p>}
 
         <small>
-          Listener #{comment.author_id}
+          {comment.author_name ?? `Listener #${comment.author_id}`}
         </small>
 
         {renderControls(comment)}

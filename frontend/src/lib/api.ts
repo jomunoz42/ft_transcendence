@@ -25,12 +25,14 @@ export type Top10Entry = {
 export type ProfileComment = {
   id: number
   author_id: number
+  author_name: string | null
   body: string
 }
 
 export type ProfileReaction = {
   id: number
   author_id: number
+  author_name: string | null
   reaction: 'like' | 'dislike'
 }
 
