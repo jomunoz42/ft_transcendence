@@ -16,9 +16,12 @@ type Theme = 'light' | 'dark'
 type SessionStatus = { authenticated: boolean }
 
 function getInitialTheme(): Theme {
-  const savedTheme = window.localStorage.getItem('myplaylist-theme')
-  if (savedTheme === 'dark') {
-    return 'dark'
+  try {
+    if (window.localStorage.getItem('myplaylist-theme') === 'dark') {
+      return 'dark'
+    }
+  } catch {
+    // Browser storage may be unavailable in some profiles.
   }
   return 'light'
 }
@@ -90,7 +93,11 @@ export default function App() {
 
   function handleAccountDeleted() {
     if (user !== null) {
-      window.localStorage.removeItem(`myplaylist-blocked-users-${user.id}`)
+      try {
+        window.localStorage.removeItem(`myplaylist-blocked-users-${user.id}`)
+      } catch {
+        // Account deletion and navigation must still finish without browser storage.
+      }
     }
     setHeaderNotice('')
     setUser(null)
@@ -157,7 +164,11 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    window.localStorage.setItem('myplaylist-theme', theme)
+    try {
+      window.localStorage.setItem('myplaylist-theme', theme)
+    } catch {
+      // The selected theme still applies for this session.
+    }
   }, [theme])
 
   useEffect(() => {
