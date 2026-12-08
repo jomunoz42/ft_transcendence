@@ -16,7 +16,7 @@
 	}
 }
 
-localhost, 127.0.0.1 {
+myplaylist.localhost, localhost, 127.0.0.1 {
 	tls internal
 
 	@avatar_upload {
@@ -37,6 +37,6 @@ localhost, 127.0.0.1 {
 	}
 }
 
-http://localhost, http://127.0.0.1 {
-	redir https://{host}:{$HTTPS_PORT:443}{uri} 308
+http://myplaylist.localhost, http://localhost, http://127.0.0.1 {
+	redir https://{host}:{$HTTPS_PORT:8443}{uri} 308
 }

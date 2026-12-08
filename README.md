@@ -148,8 +148,9 @@ acceptance](monitoring/acceptance-evidence.md) record their tested revisions.
 
 Install Docker with Compose (v2 plugin or supported standalone v1.29) and Make.
 Allow Docker to pull the image versions listed above. Caddy publishes host ports
-80 and 443 by default; set `HTTP_PORT` and `HTTPS_PORT` in `.env` if those ports
-are unavailable. PostgreSQL, Prometheus and Grafana publish on loopback ports
+8080 and 8443 by default for rootless Docker; set `HTTP_PORT=80` and
+`HTTPS_PORT=443` in `.env` only where privileged ports are available.
+PostgreSQL, Prometheus and Grafana publish on loopback ports
 5432, 9090 and 3000 by default. Host Python and Node are unnecessary.
 
 ```bash
@@ -178,8 +179,9 @@ API/WebSocket traffic; backend and Vite ports are internal. Use `make logs`,
 operations](docs/deployment.md) has the full HTTPS trust, log-privacy and
 disposable fresh-deployment procedures.
 
-Open `https://localhost` (or `https://localhost:8443` when `HTTPS_PORT=8443`)
-after trusting the local Caddy CA. See the [rootless Docker settings](docs/deployment.md#rootless-docker-on-school-computers)
+Open `https://myplaylist.localhost:8443` after trusting the local Caddy CA.
+`https://localhost:8443` and `https://127.0.0.1:8443` remain available.
+See the [rootless Docker settings](docs/deployment.md#rootless-docker-on-school-computers)
 and [Firefox trust steps](docs/deployment.md#trust-local-https-once-per-machinebrowser).
 To stop the stack:
 
@@ -230,7 +232,7 @@ saved catalog using the trusted local CA:
 ```bash
 curl --cacert .scratch/caddy-root.crt \
   -H 'Authorization: Bearer <key>' \
-  'https://localhost/api/public/v1/search/songs?q=queen&page=1&page_size=20'
+  'https://myplaylist.localhost:8443/api/public/v1/search/songs?q=queen&page=1&page_size=20'
 ```
 
 The search returns existing catalog song IDs; the API does not call Spotify for

@@ -13,7 +13,7 @@ flowchart LR
     ft42["42 OAuth + profile API<br/>(external provider)"]
 
     subgraph compose["Docker Compose default network"]
-        caddy["Caddy<br/>TLS termination + HTTP redirect<br/>host ports 80, 443 by default"]
+        caddy["Caddy<br/>TLS termination + HTTP redirect<br/>host ports 8080, 8443 by default"]
         frontend["React + TypeScript<br/>Vite :5173 (internal only)"]
         backend["Python + FastAPI<br/>SQLAlchemy + Alembic<br/>:8000 (internal only)"]
         postgres[("PostgreSQL 17<br/>:5432")]
@@ -28,8 +28,8 @@ flowchart LR
         grafana_vol["grafana_data"]
     end
 
-    browser -->|"HTTP :80 default (redirect to HTTPS)"| caddy
-    browser -->|"HTTPS / WSS :443 default"| caddy
+    browser -->|"HTTP :8080 default (redirect to HTTPS)"| caddy
+    browser -->|"HTTPS / WSS :8443 default"| caddy
     api_client -->|"HTTPS /api/public/v1/*"| caddy
     caddy -->|"HTTP :5173 (UI)"| frontend
     caddy -->|"HTTP REST / WS :8000<br/>/api/* and /ws"| backend
