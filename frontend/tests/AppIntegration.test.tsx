@@ -54,6 +54,21 @@ it.each(['/login', '/register'])('retains the legal footer on %s', async (path) 
   expect(fetch).toHaveBeenCalledWith('/api/v1/auth/session', expect.objectContaining({ cache: 'no-store' }))
 })
 
+it('renders with the default theme when browser storage access throws', async () => {
+  vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('Storage blocked', 'SecurityError')
+  })
+  notificationsServer([])
+
+  render(<App />)
+
+  expect(await screen.findByText('Home content')).toBeTruthy()
+  expect(document.documentElement.dataset.theme).toBe('light')
+
+  await userEvent.setup().click(screen.getByRole('switch', { name: 'Dark mode' }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+})
+
 it('keeps notifications usable alongside footer navigation and handles session expiry', async () => {
   const { server } = notificationsServer([notification(1)])
   const user = userEvent.setup()
