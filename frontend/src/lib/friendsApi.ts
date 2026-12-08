@@ -66,7 +66,7 @@ function hideBlockedAvatars(
   })
 }
 
-export async function fetchRelationshipData(): Promise<RelationshipData> {
+async function fetchRelationshipData(): Promise<RelationshipData> {
   const [friends, requests, blocks] = await Promise.all([
     api<ApiFriend[]>('/api/v1/friends'),
     api<FriendRequests>('/api/v1/friends/requests'),

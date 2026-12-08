@@ -63,7 +63,7 @@ Use the key on public endpoints:
 curl https://localhost/api/public/v1/profiles \
   -H "Authorization: Bearer abc123..."
 
-# Search for a song (returns Spotify results with song IDs)
+# Search saved catalog songs (returns existing song IDs; no Spotify call)
 curl "https://localhost/api/public/v1/search/songs?q=bohemian+rhapsody" \
   -H "Authorization: Bearer abc123..."
 
@@ -93,7 +93,7 @@ Interactive docs at `/api/public/v1/docs` (Swagger) and `/api/public/v1/redoc`. 
 
 #### Access Rules
 
-- Blocked users get 404 on profile and top10 lookups (don't leak existence)
+- Blocked users get 404 on profile lookups; inaccessible Top 10s return 403
 - Private top10 is visible only to the owner and their friends
 - Deleted users are excluded from all responses
 
