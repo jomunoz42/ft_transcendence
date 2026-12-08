@@ -147,9 +147,10 @@ acceptance](monitoring/acceptance-evidence.md) record their tested revisions.
 ### Prerequisites and environment
 
 Install Docker with Compose (v2 plugin or supported standalone v1.29) and Make.
-Allow Docker to pull the image versions listed above. Ports 80 and 443 must be
-free; PostgreSQL, Prometheus and Grafana publish on loopback ports 5432, 9090
-and 3000 by default. Host Python and Node are unnecessary.
+Allow Docker to pull the image versions listed above. Caddy publishes host ports
+80 and 443 by default; set `HTTP_PORT` and `HTTPS_PORT` in `.env` if those ports
+are unavailable. PostgreSQL, Prometheus and Grafana publish on loopback ports
+5432, 9090 and 3000 by default. Host Python and Node are unnecessary.
 
 ```bash
 cp .env.example .env
@@ -177,7 +178,10 @@ API/WebSocket traffic; backend and Vite ports are internal. Use `make logs`,
 operations](docs/deployment.md) has the full HTTPS trust, log-privacy and
 disposable fresh-deployment procedures.
 
-Open `https://localhost` after trusting the local Caddy CA. To stop the stack:
+Open `https://localhost` (or `https://localhost:8443` when `HTTPS_PORT=8443`)
+after trusting the local Caddy CA. See the [rootless Docker settings](docs/deployment.md#rootless-docker-on-school-computers)
+and [Firefox trust steps](docs/deployment.md#trust-local-https-once-per-machinebrowser).
+To stop the stack:
 
 ```bash
 make down

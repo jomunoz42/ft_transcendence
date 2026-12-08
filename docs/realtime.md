@@ -27,8 +27,10 @@ empty value rejects all connections. Missing, `null`, and unlisted Origin header
 are rejected before database authentication. Restart the backend after changing
 configuration.
 
-`make up` serves the frontend and API at `https://localhost`, with `/ws` using
-WSS through Caddy. Follow the [local certificate trust steps](../README.md#trust-local-https-once-per-machinebrowser)
+`make up` serves the frontend and API at `https://localhost` by default, with
+`/ws` using WSS through Caddy. For `HTTPS_PORT=8443`, use
+`https://localhost:8443` and include `:8443` in each allowed browser origin.
+Follow the [local certificate trust steps](../README.md#trust-local-https-once-per-machinebrowser)
 before testing in a browser. Caddy forwards WebSocket upgrades and the browser's
 Origin unchanged. The existing login cookie remains `Secure`.
 
