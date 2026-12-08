@@ -46,7 +46,7 @@ login:
 		-H "Content-type: application/json" \
 		-c .cookies -b .cookies \
 		-d '{\
-				"email": "victor@student.42.fr",\
+				"email": "victor@example.com",\
 				"password": "Music4ever!"\
 			}'
 	@echo "\
