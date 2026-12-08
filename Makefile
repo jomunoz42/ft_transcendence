@@ -9,7 +9,8 @@ all: help
 
 help:
 	@printf "%s\n" "$(NAME) setup"
-	@printf "%s\n" "  make up       Build and start the application"
+	@printf "%s\n" "  make up       Build, start and verify HTTPS"
+	@printf "%s\n" "  make trust    Export public CA and verify HTTPS"
 	@printf "%s\n" "  make down     Stop the application containers"
 	@printf "%s\n" "  make logs     Follow application container logs"
 	@printf "%s\n" "  make status   Show application container status"
@@ -23,7 +24,25 @@ check-compose:
 	@test -f "$(COMPOSE_FILE)" || (printf "%s\n" "Missing $(COMPOSE_FILE)."; exit 1)
 
 up: check-compose
-	$(COMPOSE) -f "$(COMPOSE_FILE)" up --build
+	$(COMPOSE) -f "$(COMPOSE_FILE)" up -d --build
+	$(MAKE) trust
+
+# Export the public CA only, then wait for verified HTTPS. Keep an existing
+# certificate intact until the replacement has been successfully exported.
+trust: check-compose
+	@mkdir -p .scratch
+	@set -e; tmp=$(mktemp .scratch/caddy-root.XXXXXX); \
+		trap 'rm -f "$tmp"' EXIT; \
+		for attempt in $(seq 1 60); do \
+			if $(COMPOSE) -f "$(COMPOSE_FILE)" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$tmp" 2>/dev/null && test -s "$tmp" && \
+				curl --fail --silent --show-error --noproxy '*' --cacert "$tmp" --connect-timeout 2 --max-time 5 -o /dev/null "https://myplaylist.localhost:$(HTTPS_PORT)/" 2>/dev/null; then \
+				mv "$tmp" .scratch/caddy-root.crt; \
+				printf '%s\n' "Verified HTTPS: https://myplaylist.localhost:$(HTTPS_PORT)/" "Public CA: $(pwd)/.scratch/caddy-root.crt" "For a new CA, import this certificate into your browser's trusted authorities (see docs/deployment.md)." "Use make logs to follow service logs."; \
+				exit 0; \
+			fi; \
+			sleep 1; \
+		done; \
+		echo "HTTPS bootstrap failed; inspect make status and make logs." >&2; exit 1
 
 down: check-compose
 	$(COMPOSE) -f "$(COMPOSE_FILE)" down
@@ -75,4 +94,4 @@ fclean: clean
 
 re: fclean all
 
-.PHONY: all help up down logs status test test_backend migrate db-reset db-check clean fclean re check-compose login sample
+.PHONY: all help up trust down logs status test test_backend migrate db-reset db-check clean fclean re check-compose login sample
