@@ -1,4 +1,8 @@
 {
+	servers {
+		protocols h1 h2
+	}
+
 	# Clients connecting by IP may omit TLS SNI.
 	default_sni 127.0.0.1
 
@@ -31,4 +35,8 @@ localhost, 127.0.0.1 {
 	handle {
 		reverse_proxy frontend:5173
 	}
+}
+
+http://localhost, http://127.0.0.1 {
+	redir https://{host}:{$HTTPS_PORT:443}{uri} 308
 }

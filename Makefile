@@ -2,6 +2,8 @@ NAME := ft_transcendence
 COMPOSE_FILE := docker-compose.yml
 # docker compose v2 (plugin) if present, docker-compose v1 (standalone) otherwise
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
+# Read the numeric published HTTPS port from .env for the manual login helper.
+HTTPS_PORT ?= $(shell awk -F= '/^HTTPS_PORT=[0-9]+$$/ {port=$$2} END {print port ? port : 443}' .env 2>/dev/null)
 
 all: help
 
@@ -42,7 +44,7 @@ migrate: check-compose
 	$(COMPOSE) -f "$(COMPOSE_FILE)" run --rm backend alembic upgrade head
 
 login:
-	@curl -i https://localhost/api/v1/auth/login \
+	@curl -i https://localhost:$(HTTPS_PORT)/api/v1/auth/login \
 		-H "Content-type: application/json" \
 		-c .cookies -b .cookies \
 		-d '{\
