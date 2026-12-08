@@ -44,13 +44,15 @@ For a local non-Docker install, run `npm ci` from this directory, then use
 
 ## Local HTTPS and presence
 
-The default Compose deployment serves the frontend at `https://localhost` through
+The default Compose deployment serves the frontend at
+`https://myplaylist.localhost:8443` through
 Caddy. Caddy forwards `/api/*` and `/ws` to the backend and supports WebSocket
 upgrades. Vite and FastAPI ports 5173 and 8000 are internal to Docker; they
 are not published on the host. Browser sessions use Secure cookies, and the
-browser connects to `wss://localhost/ws` on the same origin. With
-`HTTPS_PORT=8443`, open `https://localhost:8443`; the browser connects to
-`wss://localhost:8443/ws` automatically.
+browser connects to `wss://myplaylist.localhost:8443/ws` on the same origin.
+The `localhost` and `127.0.0.1` hostnames also work on port 8443 when used
+consistently for login and WebSockets. Vite permits `.localhost` names by
+default, so its host validation stays enabled without an extra allowlist.
 
 Follow the [README certificate trust instructions](../README.md#trust-local-https-once-per-machinebrowser)
 before testing login or presence. For `npm run dev` outside Docker, the Vite

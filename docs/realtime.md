@@ -14,8 +14,8 @@ no echo, broadcast command, or client-supplied presence update.
 Set `WEBSOCKET_ALLOWED_ORIGINS` in the backend environment (Compose loads `.env`):
 
 ```dotenv
-# Local Caddy HTTPS; also the defaults when the variable is absent.
-WEBSOCKET_ALLOWED_ORIGINS=https://localhost,https://127.0.0.1
+# Evaluation Compose HTTPS; include the exact host and published port.
+WEBSOCKET_ALLOWED_ORIGINS=https://myplaylist.localhost:8443,https://localhost:8443,https://127.0.0.1:8443
 # Deployment example: replace the local list with your actual frontend origin.
 # WEBSOCKET_ALLOWED_ORIGINS=https://myplaylist.example
 ```
@@ -27,9 +27,11 @@ empty value rejects all connections. Missing, `null`, and unlisted Origin header
 are rejected before database authentication. Restart the backend after changing
 configuration.
 
-`make up` serves the frontend and API at `https://localhost` by default, with
-`/ws` using WSS through Caddy. For `HTTPS_PORT=8443`, use
-`https://localhost:8443` and include `:8443` in each allowed browser origin.
+`make up` serves the frontend and API at `https://myplaylist.localhost:8443` by
+default, with `/ws` using WSS through Caddy. `localhost:8443` and
+`127.0.0.1:8443` are supported fallback hostnames. Include the exact browser
+hostname and port in each allowed origin. The backend's standalone fallback
+when this variable is absent remains the legacy localhost port 443 origins.
 Follow the [local certificate trust steps](../README.md#trust-local-https-once-per-machinebrowser)
 before testing in a browser. Caddy forwards WebSocket upgrades and the browser's
 Origin unchanged. The existing login cookie remains `Secure`.

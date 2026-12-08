@@ -51,7 +51,7 @@ Session-authenticated users manage their keys at `/api/v1/api-keys`:
 Create a key (requires a logged-in session cookie):
 
 ```bash
-curl -b cookies.txt https://localhost/api/v1/api-keys \
+curl -b cookies.txt https://myplaylist.localhost:8443/api/v1/api-keys \
   -H "Content-Type: application/json" \
   -d '{"label": "my script"}'
 # → {"id": 1, "label": "my script", "key": "abc123...", ...}
@@ -60,27 +60,27 @@ curl -b cookies.txt https://localhost/api/v1/api-keys \
 Use the key on public endpoints:
 
 ```bash
-curl https://localhost/api/public/v1/profiles \
+curl https://myplaylist.localhost:8443/api/public/v1/profiles \
   -H "Authorization: Bearer abc123..."
 
 # Search saved catalog songs (returns existing song IDs; no Spotify call)
-curl "https://localhost/api/public/v1/search/songs?q=bohemian+rhapsody" \
+curl "https://myplaylist.localhost:8443/api/public/v1/search/songs?q=bohemian+rhapsody" \
   -H "Authorization: Bearer abc123..."
 
 # Add a song to your top 10 using its song_id from search results
-curl https://localhost/api/public/v1/profiles/me/top10 \
+curl https://myplaylist.localhost:8443/api/public/v1/profiles/me/top10 \
   -H "Authorization: Bearer abc123..." \
   -H "Content-Type: application/json" \
   -d '{"song_id": 42, "rank": 1}'
 
-curl https://localhost/api/public/v1/profiles/me/top10 \
+curl https://myplaylist.localhost:8443/api/public/v1/profiles/me/top10 \
   -H "Authorization: Bearer abc123..."
 ```
 
 Revoke a key:
 
 ```bash
-curl -X DELETE -b cookies.txt https://localhost/api/v1/api-keys/1
+curl -X DELETE -b cookies.txt https://myplaylist.localhost:8443/api/v1/api-keys/1
 ```
 
 #### Rate Limiting
@@ -100,7 +100,8 @@ Interactive docs at `/api/public/v1/docs` (Swagger) and `/api/public/v1/redoc`. 
 ## WebSocket Transport
 
 `/ws` provides authenticated, server-driven friend presence. The default
-transport URL for the documented Compose deployment is `wss://localhost/ws`;
+transport URL for the documented Compose deployment is
+`wss://myplaylist.localhost:8443/ws`;
 browser login uses a Secure cookie. Follow the HTTPS setup described in the
 contract when testing the full flow.
 Client text and binary frames are ignored; there is no echo or broadcast command.

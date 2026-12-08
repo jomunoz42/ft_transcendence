@@ -14,7 +14,7 @@ import pytest
 CADDYFILE = Path(__file__).resolve().parents[2] / "Caddyfile"
 
 
-@pytest.mark.parametrize("https_port", [None, "8443"])
+@pytest.mark.parametrize("https_port", [None, "443"])
 def test_http_redirect_preserves_host_path_and_query(https_port):
     if not shutil.which("docker") or subprocess.run(["docker", "info"], capture_output=True).returncode:
         pytest.skip("Docker is unavailable for the Caddy integration test")
@@ -38,7 +38,7 @@ def test_http_redirect_preserves_host_path_and_query(https_port):
         started = subprocess.run(command, capture_output=True, text=True)
         assert started.returncode == 0, started.stderr
 
-        for hostname in ("localhost", "127.0.0.1"):
+        for hostname in ("myplaylist.localhost", "localhost", "127.0.0.1"):
             path = "/some/path?code=one%2Ftwo&state=three%2Bfour"
             deadline = time.monotonic() + 10
             while True:
@@ -56,6 +56,6 @@ def test_http_redirect_preserves_host_path_and_query(https_port):
                     time.sleep(0.1)
 
             assert response.status == 308
-            assert location == f"https://{hostname}:{https_port or '443'}{path}"
+            assert location == f"https://{hostname}:{https_port or '8443'}{path}"
     finally:
         subprocess.run(["docker", "rm", "-f", container], capture_output=True)
