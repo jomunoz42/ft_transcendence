@@ -46,8 +46,8 @@ login:
 		-H "Content-type: application/json" \
 		-c .cookies -b .cookies \
 		-d '{\
-				"email": "victor@edwed.com",\
-				"password": "wefgvwervrevrevver"\
+				"email": "victor@example.com",\
+				"password": "Music4ever!"\
 			}'
 	@echo "\
 		\n\nUpdate the returned cookies inside your browser \n\

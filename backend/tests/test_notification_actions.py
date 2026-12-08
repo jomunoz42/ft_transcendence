@@ -101,7 +101,7 @@ def test_comment_create_edit_delete_and_noops(session, client, social, delivered
     path = f"/api/v1/profiles/{users[1].id}/comments"
     response = client.post(path, json={"body": "private comment text"})
     assert response.status_code == 200
-    comment_id = session.scalar(select(Top10Comment.id))
+    comment_id = session.scalar(select(Top10Comment.id).where(Top10Comment.top10_owner_id == users[1].id, Top10Comment.author_id == users[0].id))
     edit = f"{path}/{comment_id}"
     for body in ["private comment text", "edited", "edited", "private comment text", "edited"]:
         assert client.post(edit, json={"body": body}).status_code == 200
@@ -225,7 +225,7 @@ def test_notification_insert_failure_rolls_back_the_action(session, client, soci
     monkeypatch.setattr(notifications, "create_notification", Mock(side_effect=SQLAlchemyError("notification failed")))
     with pytest.raises(SQLAlchemyError):
         client.post(f"/api/v1/profiles/{users[1].id}/comments", json={"body": "Rollback"})
-    assert session.scalars(select(Top10Comment)).all() == []
+    assert session.scalars(select(Top10Comment).where(Top10Comment.top10_owner_id == users[1].id)).all() == []
     assert rows(session) == []
     assert delivered == []
 

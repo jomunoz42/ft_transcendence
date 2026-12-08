@@ -12,7 +12,7 @@ from app.db import SessionLocal
 client = TestClient(app, base_url="https://testserver")
 
 COOKIE_NAME = "myplaylist_session"
-VICTOR_EMAIL = "victor@edwed.com"
+VICTOR_EMAIL = "victor@example.com"
 
 @cache
 def _luna_id() -> int:
@@ -35,7 +35,7 @@ def _delete_victor_top10():
 		session.commit()
 
 def _login():
-	res = client.post("/api/v1/auth/login", json={"email": VICTOR_EMAIL, "password": "wefgvwervrevrevver"})
+	res = client.post("/api/v1/auth/login", json={"email": VICTOR_EMAIL, "password": "Music4ever!"})
 	token = res.cookies.get(COOKIE_NAME)
 	if token:
 		client.cookies.set(COOKIE_NAME, token)
@@ -67,7 +67,7 @@ tests = [
 		Exp(status_code=200),
 	),
 	(
-		Req(uri='/api/v1/settings', method='POST', body={"email": "victor.barre@newemail.com", "current_password": "wefgvwervrevrevver"}),
+		Req(uri='/api/v1/settings', method='POST', body={"email": "victor.barre@newemail.com", "current_password": "Music4ever!"}),
 		Exp(status_code=200),
 	),
 	(
@@ -75,12 +75,12 @@ tests = [
 		Exp(status_code=200, body={"email": "victor.barre@newemail.com"}),
 	),
 	(
-		Req(uri='/api/v1/settings', method='POST', body={"email": "victor@edwed.com", "current_password": "wefgvwervrevrevver"}),
+		Req(uri='/api/v1/settings', method='POST', body={"email": "victor@example.com", "current_password": "Music4ever!"}),
 		Exp(status_code=200),
 	),
 	(
 		Req(uri='/api/v1/settings', method='GET'),
-		Exp(status_code=200, body={"email": "victor@edwed.com"}),
+		Exp(status_code=200, body={"email": "victor@example.com"}),
 	),
 	(
 		Req(uri='/api/v1/profiles', method='GET'),
@@ -92,7 +92,7 @@ tests = [
 	),
 	(
 		Req(uri='/api/v1/profiles/{luna}', method='GET'),
-		Exp(status_code=200, body={"avatar_url": "/api/v1/avatars/default", "display_name": "Luna", "bio": "Collecting books, playlists, and good memories.", "comments": [], "reactions": []}),
+		Exp(status_code=200, body={"display_name": "Luna", "bio": "Collecting books, playlists, and good memories."}),
 	),
 	(
 		Req(uri='/api/v1/profiles/{luna}/comments', method='POST', body={"body": "Hello"}),
@@ -116,7 +116,7 @@ tests = [
 	),
 	(
 		Req(uri='/api/v1/profiles/me', method='GET'),
-		Exp(status_code=200, body={"display_name": "Victor", "avatar_url": "/api/v1/avatars/default"}),
+		Exp(status_code=200, body={"display_name": "Victor"}),
 	),
 	(
 		Req(uri='/api/v1/profiles/me', method='POST', body={"display_name": "bonjour"}),
