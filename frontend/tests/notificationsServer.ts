@@ -13,7 +13,7 @@ export function json(value: unknown, status = 200) {
 }
 
 export function notificationsServer(initial: UserNotification[] = []) {
-  const server = { items: initial, listStatus: 200, readStatus: 200 }
+  const server = { items: initial, listStatus: 200, readStatus: 200, markAllStatus: 200 }
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://testserver')
     if (url.pathname === '/api/v1/auth/session') return json({ authenticated: true })
@@ -26,6 +26,15 @@ export function notificationsServer(initial: UserNotification[] = []) {
       const offset = Number(url.searchParams.get('offset'))
       const limit = Number(url.searchParams.get('limit'))
       return json(server.items.slice(offset, offset + limit))
+    }
+    if (url.pathname === '/api/v1/notifications/read-all' && init?.method === 'POST') {
+      if (server.markAllStatus !== 200) return json({ detail: 'Test error' }, server.markAllStatus)
+      const updatedCount = server.items.filter((item) => item.read_at === null).length
+      server.items = server.items.map((item) => {
+        if (item.read_at !== null) return item
+        return { ...item, read_at: '2026-11-22T13:00:00+00:00' }
+      })
+      return json({ updated_count: updatedCount })
     }
     const match = url.pathname.match(/^\/api\/v1\/notifications\/(\d+)\/read$/)
     if (match && init?.method === 'POST') {

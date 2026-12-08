@@ -29,7 +29,10 @@ def create(session, user, key, actor=None):
                                event_key=key, event_type="system", message="A safe summary.")
 
 
-@pytest.mark.parametrize("method,path", [("get", ""), ("get", "/unread-count"), ("post", "/1/read")])
+@pytest.mark.parametrize("method,path", [
+    ("get", ""), ("get", "/unread-count"),
+    ("post", "/read-all"), ("post", "/1/read"),
+])
 @pytest.mark.parametrize("state", ["missing", "unknown", "expired", "revoked", "deleted"])
 def test_all_endpoints_require_a_live_session(session, client, users, method, path, state):
     alice, _ = users
@@ -127,6 +130,21 @@ def test_mark_read_commits_and_retries_keep_first_read_time(session, client, use
     assert client.get(URL).json() == [response.json()]
     assert client.get(URL + "/unread-count").json() == {"unread_count": 0}
     assert session.get(Notification, other_id).read_at is None
+
+
+def test_mark_all_read_is_scoped_committed_and_idempotent(session, client, users):
+    alice, bob = users
+    mine = [create(session, alice, f"mine-{number}") for number in range(2)]
+    other = create(session, bob, "other")
+    mine_ids = [item.id for item in mine]
+    other_id = other.id
+    session.commit()
+
+    assert client.post(URL + "/read-all").json() == {"updated_count": 2}
+    assert all(session.get(Notification, item_id).read_at is not None for item_id in mine_ids)
+    assert session.get(Notification, other_id).read_at is None
+    assert client.get(URL + "/unread-count").json() == {"unread_count": 0}
+    assert client.post(URL + "/read-all").json() == {"updated_count": 0}
 
 
 @pytest.mark.parametrize("value", ["bad", "0", "-1", str(2**63)])

@@ -7,7 +7,10 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.auth.current_user import current_user
-from app.crud.notification import DEFAULT_LIMIT, MAX_LIMIT, MAX_OFFSET, list_notifications, mark_as_read, unread_count
+from app.crud.notification import (
+    DEFAULT_LIMIT, MAX_LIMIT, MAX_OFFSET, list_notifications,
+    mark_all_as_read, mark_as_read, unread_count,
+)
 from app.db import get_session
 from app.db.models import User
 
@@ -25,6 +28,10 @@ class NotificationResponse(BaseModel):
     read_at: datetime.datetime | None
 
 
+class MarkAllReadResponse(BaseModel):
+    updated_count: int
+
+
 @router.get("", response_model=list[NotificationResponse])
 def notifications(
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
@@ -37,6 +44,15 @@ def notifications(
 @router.get("/unread-count")
 def count(me: User = Depends(current_user), session: Session = Depends(get_session)) -> dict:
     return {"unread_count": unread_count(session, me.id)}
+
+
+@router.post("/read-all", response_model=MarkAllReadResponse)
+def read_all(
+    me: User = Depends(current_user), session: Session = Depends(get_session),
+):
+    updated_count = mark_all_as_read(session, me.id)
+    session.commit()
+    return {"updated_count": updated_count}
 
 
 @router.post("/{notification_id}/read", response_model=NotificationResponse)

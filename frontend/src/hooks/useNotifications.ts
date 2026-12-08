@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '../lib/api.ts'
 import {
-  fetchNotifications, markNotificationRead, MAX_NOTIFICATION_OFFSET,
+  fetchNotifications, markAllNotificationsRead, markNotificationRead, MAX_NOTIFICATION_OFFSET,
   NOTIFICATION_PAGE_SIZE, type UserNotification,
 } from '../lib/notificationsApi.ts'
 
@@ -20,6 +20,7 @@ export default function useNotifications(revision: number, onSessionExpired: () 
   const [page, setPage] = useState({ offset: 0, revision })
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [readingId, setReadingId] = useState<number | null>(null)
+  const [readingAll, setReadingAll] = useState(false)
   const [actionError, setActionError] = useState('')
   const [state, setState] = useState<NotificationState>({
     items: [], unreadCount: null, hasMore: false, revision, loading: true, error: '',
@@ -31,7 +32,7 @@ export default function useNotifications(revision: number, onSessionExpired: () 
   if (page.revision === revision) offset = page.offset
 
   useEffect(() => {
-    if (readingId !== null) return
+    if (readingId !== null || readingAll) return
     const request = new AbortController()
     loadRequest.current = request
     setState((previous) => ({ ...previous, loading: true, error: '' }))
@@ -70,7 +71,7 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     })
 
     return () => request.abort()
-  }, [offset, revision, refreshVersion, readingId, onSessionExpired])
+  }, [offset, revision, refreshVersion, readingId, readingAll, onSessionExpired])
 
   useEffect(() => () => {
     loadRequest.current?.abort()
@@ -135,6 +136,43 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     }
   }
 
+  async function markAllRead() {
+    if (readRequest.current !== null || state.loading) return
+    if (state.unreadCount === null || state.unreadCount === 0) return
+
+    loadRequest.current?.abort()
+    const request = new AbortController()
+    readRequest.current = request
+    setReadingAll(true)
+    setActionError('')
+    try {
+      await markAllNotificationsRead(request.signal)
+      if (request.signal.aborted) return
+      const readAt = new Date().toISOString()
+      setState((previous) => {
+        const items = previous.items.map((item) => {
+          if (item.read_at !== null) return item
+          return { ...item, read_at: readAt }
+        })
+        return { ...previous, items, unreadCount: 0 }
+      })
+    } catch (error) {
+      if (request.signal.aborted) return
+      if (error instanceof ApiError && error.status === 401) {
+        setState((previous) => ({ ...previous, items: [], unreadCount: null }))
+        onSessionExpired()
+      } else {
+        setActionError('Could not mark all notifications as read. Please try again.')
+      }
+    } finally {
+      if (!request.signal.aborted) {
+        readRequest.current = null
+        setState((previous) => ({ ...previous, loading: true }))
+        setReadingAll(false)
+      }
+    }
+  }
+
   const currentRevision = state.revision === revision
   const loadingMore = currentRevision && state.loading && offset > 0
 
@@ -159,11 +197,13 @@ export default function useNotifications(revision: number, onSessionExpired: () 
     error: state.error,
     actionError,
     readingId,
+    readingAll,
     hasOlder: currentRevision && state.hasMore && offset < MAX_NOTIFICATION_OFFSET,
     refresh,
     retry,
     newest,
     older,
     markRead,
+    markAllRead,
   }
 }
