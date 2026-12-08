@@ -209,20 +209,6 @@ export default function SettingsPage({
           />
         </label>
 
-      </section>
-
-      <AvatarSettings
-        displayName={displayName}
-        avatarUrl={avatarUrl}
-        onAvatarChange={changeAvatar}
-      />
-
-      <section className="card settings-card">
-        <SectionHeading
-          eyebrow="YOUR PRIVACY"
-          title="Visibility"
-        />
-
         <label className="setting-toggle">
           <span>
             <strong>Public Top 10</strong>
@@ -255,6 +241,12 @@ export default function SettingsPage({
 
         {renderSaveMessage()}
       </section>
+
+      <AvatarSettings
+        displayName={displayName}
+        avatarUrl={avatarUrl}
+        onAvatarChange={changeAvatar}
+      />
 
       <ApiKeySettings />
       <PrivacySettings onAccountDeleted={onAccountDeleted} />

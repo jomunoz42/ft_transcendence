@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 
@@ -38,12 +38,11 @@ it('waits for the initial profile response before an edit can be submitted', asy
   const bio = screen.getByRole('textbox', { name: 'About you' })
   const visibility = screen.getByRole('checkbox', { name: /Public Top 10/ })
   const save = screen.getByRole('button', { name: 'Save changes' })
-  const visibilitySection = visibility.closest('section')
-
-  expect(visibilitySection).not.toBeNull()
-  expect(within(visibilitySection as HTMLElement).getByRole('button', {
-    name: 'Save changes',
-  })).toBe(save)
+  const profileCard = screen.getByRole('heading', { name: 'Profile details' }).closest('section')!
+  expect(profileCard.contains(visibility)).toBe(true)
+  expect(profileCard.contains(save)).toBe(true)
+  expect(visibility.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Visibility' })).toBeNull()
   for (const control of [name, bio, visibility, save]) {
     expect(control).toHaveProperty('disabled', true)
   }
