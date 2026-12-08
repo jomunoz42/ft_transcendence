@@ -13,7 +13,12 @@ export function json(value: unknown, status = 200) {
 }
 
 export function notificationsServer(initial: UserNotification[] = []) {
-  const server = { items: initial, listStatus: 200, readStatus: 200, markAllStatus: 200 }
+  const server = {
+    items: initial, listStatus: 200, readStatus: 200, markAllStatus: 200,
+    // Held after the bulk UPDATE so a test can act before the response arrives.
+    markAllResponse: null as Promise<unknown> | null,
+    readResponse: null as Promise<unknown> | null,
+  }
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://testserver')
     if (url.pathname === '/api/v1/auth/session') return json({ authenticated: true })
@@ -34,6 +39,7 @@ export function notificationsServer(initial: UserNotification[] = []) {
         if (item.read_at !== null) return item
         return { ...item, read_at: '2026-11-22T13:00:00+00:00' }
       })
+      if (server.markAllResponse) await server.markAllResponse
       return json({ updated_count: updatedCount })
     }
     const match = url.pathname.match(/^\/api\/v1\/notifications\/(\d+)\/read$/)
@@ -41,6 +47,7 @@ export function notificationsServer(initial: UserNotification[] = []) {
       if (server.readStatus !== 200) return json({ detail: 'Test error' }, server.readStatus)
       server.items = server.items.map((item) => item.id === Number(match[1])
         ? { ...item, read_at: '2026-11-22T13:00:00+00:00' } : item)
+      if (server.readResponse) await server.readResponse
       return json(server.items.find((item) => item.id === Number(match[1])))
     }
     throw new Error(`Unexpected request: ${url.pathname}`)
