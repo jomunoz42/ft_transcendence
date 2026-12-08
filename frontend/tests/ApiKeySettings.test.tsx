@@ -138,3 +138,59 @@ it('keeps a key active when revocation fails', async () => {
   expect(screen.getByText('Active')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Confirm revoke CI deploy' })).toBeTruthy()
 })
+
+function deferredList() {
+  let resolve: (keys: ApiKeyRecord[]) => void = () => {}
+  const response = new Promise<Response>((done) => {
+    resolve = (keys) => done(json(keys))
+  })
+  return { response, resolve }
+}
+
+it('waits for a delayed list before creating so it cannot hide the new key', async () => {
+  const list = deferredList()
+  const fetch = vi.mocked(globalThis.fetch)
+  fetch.mockImplementation(async (_input, init) => {
+    if (init?.method === 'POST') return json({ ...key({ id: 2, label: 'New key' }), key: 'secret' })
+    return list.response
+  })
+  const user = userEvent.setup()
+  render(<ApiKeySettings />)
+
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create API key' })
+  expect(screen.getByLabelText<HTMLInputElement>('Key label').disabled).toBe(true)
+  expect(create.disabled).toBe(true)
+
+  list.resolve([key()])
+  await screen.findByText('CI deploy')
+  await user.type(screen.getByLabelText('Key label'), 'New key')
+  await user.click(create)
+
+  expect(await screen.findByLabelText('New API key')).toBeTruthy()
+  expect(screen.getByText('New key')).toBeTruthy()
+  expect(screen.getByText('CI deploy')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Revoke New key' })).toBeTruthy()
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('keeps creation locked while a retried list request is pending', async () => {
+  const retry = deferredList()
+  const fetch = vi.mocked(globalThis.fetch)
+  fetch.mockResolvedValueOnce(json({ detail: 'Key service unavailable' }, 503))
+    .mockReturnValueOnce(retry.response)
+  const user = userEvent.setup()
+  render(<ApiKeySettings />)
+
+  await screen.findByText('Key service unavailable')
+  await user.type(screen.getByLabelText('Key label'), 'New key')
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create API key' })
+  expect(create.disabled).toBe(true)
+  await user.click(create)
+  expect(fetch).toHaveBeenCalledTimes(2)
+
+  retry.resolve([])
+  await screen.findByText('No API keys yet.')
+  expect(create.disabled).toBe(false)
+})

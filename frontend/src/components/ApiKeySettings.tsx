@@ -50,6 +50,7 @@ export default function ApiKeySettings() {
   }, [loadVersion])
 
   function retryLoad() {
+    if (creating) return
     setLoading(true)
     setLoadError('')
     setLoadVersion((version) => version + 1)
@@ -57,7 +58,8 @@ export default function ApiKeySettings() {
 
   async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (creating || createdKey !== null) return
+    // A list request still in flight may predate this key and would overwrite it.
+    if (loading || creating || createdKey !== null) return
 
     const cleanLabel = label.trim()
     if (!cleanLabel) {
@@ -200,7 +202,9 @@ export default function ApiKeySettings() {
       return (
         <div className="api-key-load-error" role="alert">
           <p>{loadError}</p>
-          <button className="button button-outline" type="button" onClick={retryLoad}>Try again</button>
+          <button className="button button-outline" type="button" disabled={creating} onClick={retryLoad}>
+            Try again
+          </button>
         </div>
       )
     }
@@ -232,6 +236,7 @@ export default function ApiKeySettings() {
     )
   }
 
+  const createLocked = loading || creating || createdKey !== null
   let createButtonText = 'Create API key'
   if (creating) createButtonText = 'Creating…'
 
@@ -249,7 +254,7 @@ export default function ApiKeySettings() {
           <input
             value={label}
             maxLength={100}
-            disabled={creating || createdKey !== null}
+            disabled={createLocked}
             placeholder="Example: CI deploy"
             onChange={(event) => setLabel(event.target.value)}
           />
@@ -257,7 +262,7 @@ export default function ApiKeySettings() {
         <button
           className="button button-dark"
           type="submit"
-          disabled={creating || createdKey !== null || !label.trim()}
+          disabled={createLocked || !label.trim()}
         >
           {createButtonText}
         </button>
