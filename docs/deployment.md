@@ -110,14 +110,18 @@ longer used. Keep the same hostname throughout login and WebSocket use.
 ## Trust local HTTPS (once per machine/browser)
 
 Caddy generates certificates automatically and keeps its local CA in the
-`caddy_data` volume. After `make up`, run in another terminal:
+`caddy_data` volume. `make up` starts services in detached mode, exports the public CA to
+`.scratch/caddy-root.crt`, and verifies HTTPS. It then offers to register the
+CA in Chrome's user NSS database, if needed. Accept only on an account you
+are authorized to configure: a trusted CA can issue trusted TLS website
+certificates. On Debian/Ubuntu, if `certutil` is missing, the helper attempts
+to download and extract `libnss3-tools` locally using apt, without sudo.
+If you decline, run noninteractively, or the helper cannot configure trust,
+use the manual browser instructions below. Restart Chrome if already running.
+`make trust` repeats the export and HTTPS check without modifying browser trust.
+Use `make logs` to follow service logs.
 
-```bash
-mkdir -p .scratch
-docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > .scratch/caddy-root.crt
-```
-
-Use `docker-compose` instead if using standalone Compose v1. On school computers,
+On school computers,
 Firefox can trust the CA without administrator access: open Settings → Privacy
 & Security, find View Certificates (under Certificates or Connection and software
 security → Advanced settings), then choose Authorities → Import. Select
@@ -216,7 +220,7 @@ printf '\nCOMPOSE_PROJECT_NAME=ft48-smoke-%s\n' "$(date +%s)" >> .env
 make up
 ```
 
-Wait for Alembic migration logs followed by Uvicorn's startup message.
+Use `make logs` to check Alembic migration logs and Uvicorn's startup message.
 Caddy uses its own local CA for this isolated Compose project. Export the
 certificate using the instructions in "Trust local HTTPS" above, from this
 checkout, then run:
