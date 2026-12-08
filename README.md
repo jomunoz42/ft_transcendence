@@ -191,9 +191,17 @@ make down
 
 ### Trust local HTTPS (once per machine/browser)
 
-After `make up`, export the **public** Caddy CA certificate and trust it in the
-browser or host trust store; never export the CA private key. The exact commands
-and verification checks are in the [deployment
+After `make up`, run in another terminal:
+
+```bash
+make trust
+```
+
+Then restart the browser. This trusts Caddy's local CA in the current user's
+Chrome/Chromium and Firefox certificate stores, without sudo, so the address bar
+shows a secure connection. Only the **public** CA certificate is used; the CA
+private key never leaves the Caddy volume. `make untrust` removes it again.
+Manual steps and verification checks are in the [deployment
 guide](docs/deployment.md#trust-local-https-once-per-machinebrowser).
 
 ### Fresh-deployment smoke test
