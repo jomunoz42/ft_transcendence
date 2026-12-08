@@ -147,6 +147,27 @@ def test_mark_all_read_is_scoped_committed_and_idempotent(session, client, users
     assert client.post(URL + "/read-all").json() == {"updated_count": 0}
 
 
+def test_mark_all_read_covers_every_page_and_keeps_earlier_read_times(session, client, users):
+    alice, bob = users
+    earlier = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    already_read = create(session, alice, "already-read")
+    already_read.read_at = earlier
+    unread = [create(session, alice, f"page-{number}") for number in range(25)]
+    other = create(session, bob, "other")
+    already_read_id, other_id = already_read.id, other.id
+    unread_ids = [item.id for item in unread]
+    session.commit()
+    assert client.get(URL + "/unread-count").json() == {"unread_count": 25}
+
+    assert client.post(URL + "/read-all").json() == {"updated_count": 25}
+    assert all(session.get(Notification, item_id).read_at is not None for item_id in unread_ids)
+    assert session.get(Notification, already_read_id).read_at == earlier
+    assert session.get(Notification, other_id).read_at is None
+    second_page = client.get(URL, params={"offset": 20}).json()
+    assert len(second_page) == 6
+    assert all(item["read_at"] is not None for item in second_page)
+
+
 @pytest.mark.parametrize("value", ["bad", "0", "-1", str(2**63)])
 def test_invalid_notification_ids_are_422(client, users, value):
     assert client.post(f"{URL}/{value}/read").status_code == 422
