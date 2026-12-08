@@ -10,6 +10,8 @@ all: help
 help:
 	@printf "%s\n" "$(NAME) setup"
 	@printf "%s\n" "  make up       Build and start the application"
+	@printf "%s\n" "  make trust    Trust the local HTTPS CA in Chrome and Firefox (after make up)"
+	@printf "%s\n" "  make untrust  Remove that CA from Chrome and Firefox"
 	@printf "%s\n" "  make down     Stop the application containers"
 	@printf "%s\n" "  make logs     Follow application container logs"
 	@printf "%s\n" "  make status   Show application container status"
@@ -24,6 +26,13 @@ check-compose:
 
 up: check-compose
 	$(COMPOSE) -f "$(COMPOSE_FILE)" up --build
+
+# Trust Caddy's local CA for this user's browsers; no sudo needed.
+trust: check-compose
+	@COMPOSE="$(COMPOSE) -f $(COMPOSE_FILE)" HTTPS_PORT="$(HTTPS_PORT)" sh scripts/trust-local-ca.sh add
+
+untrust:
+	@sh scripts/trust-local-ca.sh remove
 
 down: check-compose
 	$(COMPOSE) -f "$(COMPOSE_FILE)" down
@@ -75,4 +84,4 @@ fclean: clean
 
 re: fclean all
 
-.PHONY: all help up down logs status test test_backend migrate db-reset db-check clean fclean re check-compose login sample
+.PHONY: all help up trust untrust down logs status test test_backend migrate db-reset db-check clean fclean re check-compose login sample

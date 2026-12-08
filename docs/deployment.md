@@ -113,6 +113,20 @@ Caddy generates certificates automatically and keeps its local CA in the
 `caddy_data` volume. After `make up`, run in another terminal:
 
 ```bash
+make trust
+```
+
+and restart the browser. `make trust` copies the public CA certificate to
+`.scratch/caddy-root.crt` and adds it, trusted only to identify websites, to
+every Chrome/Chromium (`~/.pki/nssdb`) and Firefox profile certificate store of
+the current user, including snap Firefox. It needs no sudo: it uses the host's
+`certutil` if installed, or else a small local Docker image with `nss-tools`.
+Running it again replaces the previous entry. `make untrust` removes it. Open
+Firefox once before running it, so its profile exists.
+
+To trust the CA manually instead (for example in a Windows browser), export it:
+
+```bash
 mkdir -p .scratch
 docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > .scratch/caddy-root.crt
 ```
@@ -141,7 +155,7 @@ certificate into their system trust store; see
 [Caddy's local HTTPS instructions](https://caddyserver.com/docs/running#local-https-with-docker).
 Only export `root.crt`, never the CA private key. `.scratch` is ignored by Git.
 `make down` preserves the CA; deleting `caddy_data` (including via `make db-reset`)
-requires exporting and trusting the new CA again.
+creates a new CA, so run `make trust` again.
 
 Verify TLS without bypassing certificate validation:
 
