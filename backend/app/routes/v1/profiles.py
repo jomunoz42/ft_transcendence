@@ -8,11 +8,39 @@ from app.crud.avatar import DEFAULT_URL
 from app.crud.profile import read_profile, read_profiles, update_profile, ProfileUpdate
 from app.crud.user import read_user
 from app.db import _profile
-from app.db.models import Block, User, Top10Comment, Top10Reaction
+from app.db.models import Block, Top10Entry, User, Top10Comment, Top10Reaction
+from sqlalchemy.orm import joinedload
 from app.crud.friendship import are_friends, is_blocked
 from app import errors
 
 router = APIRouter()
+
+
+def _serialize_comment(c):
+	return {"id": c.id, "author_id": c.author_id, "body": c.body,
+			"author_name": c.author.profile.display_name if c.author and c.author.profile else None,
+			"updated_at": c.updated_at.isoformat() if c.updated_at else None}
+
+
+def _serialize_reaction(r):
+	return {"id": r.id, "author_id": r.author_id, "reaction": r.reaction,
+			"author_name": r.author.profile.display_name if r.author and r.author.profile else None,
+			"updated_at": r.updated_at.isoformat() if r.updated_at else None}
+
+
+def _load_comments(session, owner_id):
+	return [_serialize_comment(c) for c in session.query(Top10Comment)
+			.options(joinedload(Top10Comment.author).joinedload(User.profile))
+			.filter(Top10Comment.top10_owner_id == owner_id)
+			.order_by(Top10Comment.updated_at.desc()).all()]
+
+
+def _load_reactions(session, owner_id):
+	return [_serialize_reaction(r) for r in session.query(Top10Reaction)
+			.options(joinedload(Top10Reaction.author).joinedload(User.profile))
+			.filter(Top10Reaction.top10_owner_id == owner_id)
+			.order_by(Top10Reaction.updated_at.desc()).all()]
+
 
 @router.get("")
 def get_profiles(session: Session = Depends(get_session), current_user: User = Depends(current_user)):
@@ -36,13 +64,11 @@ def get_me(session: Session = Depends(get_session), current_user: User = Depends
 	if not profile:
 		raise errors.HTTP_404_PROFILE_NOT_FOUND
 	return _profile(profile) |\
-		{"top10_entries": user.top10_entries,
-		 "comments": session.query(Top10Comment).filter(
-			Top10Comment.top10_owner_id == current_user.id
-		 ).order_by(Top10Comment.updated_at.desc()).all(),
-		 "reactions": session.query(Top10Reaction).filter(
-			Top10Reaction.top10_owner_id == current_user.id
-		 ).order_by(Top10Reaction.updated_at.desc()).all()}
+		{"top10_entries": session.query(Top10Entry).options(joinedload(Top10Entry.song)).filter(
+			Top10Entry.user_id == current_user.id
+		).order_by(Top10Entry.rank).all(),
+		 "comments": _load_comments(session, current_user.id),
+		 "reactions": _load_reactions(session, current_user.id)}
 
 @router.post("/me")
 def edit_me(data: ProfileUpdate, session: Session = Depends(get_session), current_user: User = Depends(current_user)):
@@ -71,11 +97,9 @@ def get_profile(user_id: int, session: Session = Depends(get_session), current_u
 		"bio": profile.bio,
 	}
 	if can_view:
-		result["top10_entries"] = profile.user.top10_entries
-		result["comments"] = session.query(Top10Comment).filter(
-			Top10Comment.top10_owner_id == user_id
-		).order_by(Top10Comment.updated_at.desc()).all()
-		result["reactions"] = session.query(Top10Reaction).filter(
-			Top10Reaction.top10_owner_id == user_id
-		).order_by(Top10Reaction.updated_at.desc()).all()
+		result["top10_entries"] = session.query(Top10Entry).options(joinedload(Top10Entry.song)).filter(
+			Top10Entry.user_id == user_id
+		).order_by(Top10Entry.rank).all()
+		result["comments"] = _load_comments(session, user_id)
+		result["reactions"] = _load_reactions(session, user_id)
 	return result

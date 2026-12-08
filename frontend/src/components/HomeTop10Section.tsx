@@ -16,7 +16,6 @@ type Props = {
   pickerOpen: boolean
   draft: SongDraft[]
   saving: boolean
-  removing: boolean
   adding: boolean
   message: string
   actionError: string
@@ -44,7 +43,6 @@ export default function HomeTop10Section({
   pickerOpen,
   draft,
   saving,
-  removing,
   adding,
   message,
   actionError,
@@ -102,7 +100,6 @@ export default function HomeTop10Section({
         <Top10Editor
           draft={draft}
           saving={saving}
-          removing={removing}
           message={message}
           onSubmit={onSubmit}
           onMoveSong={onMoveSong}

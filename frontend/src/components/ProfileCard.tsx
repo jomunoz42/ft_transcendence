@@ -70,7 +70,7 @@ export default function ProfileCard({
       <h3>{displayName}</h3>
 
       <p>
-        Collecting songs for every version of me.
+        {profile?.bio || 'No bio added yet.'}
       </p>
 
       <div className="profile-stats">
