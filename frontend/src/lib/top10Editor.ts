@@ -5,7 +5,7 @@ import {
   top10SongTitle,
 } from './format.ts'
 import { loadProfile } from './profileApi.ts'
-import { saveTop10Order } from './top10Api.ts'
+import { removeTop10Entry, saveTop10Order } from './top10Api.ts'
 
 export type SongDraft = {
   entryId: number
@@ -57,10 +57,24 @@ export async function saveTop10Draft(
   draft: SongDraft[],
 ): Promise<SaveResult> {
   const entries = profile?.top10_entries ?? []
+  const draftEntryIds = new Set(draft.map((song) => song.entryId))
+  const removedEntries = entries.filter((entry) => !draftEntryIds.has(entry.id))
   const orderedEntryIds = draft.map((song) => song.entryId)
 
   try {
-    await saveTop10Order(userId, entries, orderedEntryIds)
+    for (const entry of removedEntries) {
+      await removeTop10Entry(userId, entry.id, new AbortController().signal)
+    }
+
+    if (removedEntries.length > 0) {
+      const freshProfile = await loadProfile(userId)
+      const freshEntries = freshProfile.top10_entries ?? []
+      await saveTop10Order(userId, freshEntries, orderedEntryIds)
+    } else {
+      const remainingEntries = entries.filter((entry) => draftEntryIds.has(entry.id))
+      await saveTop10Order(userId, remainingEntries, orderedEntryIds)
+    }
+
     const refreshedProfile = await loadProfile(userId)
 
     return { profile: refreshedProfile, error: '' }
