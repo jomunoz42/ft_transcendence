@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', Socket)
 })
 
-it('clears account state and browser cache, closes the socket, and protects settings after deletion', async () => {
+it.each([false, true])('clears account state, closes the socket, and protects settings after deletion (storage blocked: %s)', async (storageBlocked) => {
   let deleted = false
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), 'https://testserver').pathname
@@ -57,11 +57,16 @@ it('clears account state and browser cache, closes the socket, and protects sett
   await screen.findByLabelText('Token from your email')
   await user.type(screen.getByLabelText('Token from your email'), 'private-token')
   await user.type(screen.getByRole('textbox', { name: /Type DELETE/ }), 'DELETE')
+  if (storageBlocked) {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Storage blocked', 'SecurityError')
+    })
+  }
   await user.click(screen.getByRole('button', { name: 'Permanently delete account' }))
 
   await waitFor(() => expect(window.location.pathname).toBe('/login'))
   await waitFor(() => expect(Socket.instances[0].close).toHaveBeenCalled())
-  expect(window.localStorage.getItem('myplaylist-blocked-users-1')).toBeNull()
+  expect(window.localStorage.getItem('myplaylist-blocked-users-1')).toBe(storageBlocked ? '[2]' : null)
   expect(screen.queryByRole('heading', { name: 'Privacy and account' })).toBeNull()
 
   act(() => {
