@@ -13,7 +13,7 @@ flowchart LR
     ft42["42 OAuth + profile API<br/>(external provider)"]
 
     subgraph compose["Docker Compose default network"]
-        caddy["Caddy<br/>TLS termination + HTTP redirect<br/>host ports 80, 443"]
+        caddy["Caddy<br/>TLS termination + HTTP redirect<br/>host ports 80, 443 by default"]
         frontend["React + TypeScript<br/>Vite :5173 (internal only)"]
         backend["Python + FastAPI<br/>SQLAlchemy + Alembic<br/>:8000 (internal only)"]
         postgres[("PostgreSQL 17<br/>:5432")]
@@ -28,8 +28,8 @@ flowchart LR
         grafana_vol["grafana_data"]
     end
 
-    browser -->|"HTTP :80 (redirect to HTTPS)"| caddy
-    browser -->|"HTTPS / WSS :443"| caddy
+    browser -->|"HTTP :80 default (redirect to HTTPS)"| caddy
+    browser -->|"HTTPS / WSS :443 default"| caddy
     api_client -->|"HTTPS /api/public/v1/*"| caddy
     caddy -->|"HTTP :5173 (UI)"| frontend
     caddy -->|"HTTP REST / WS :8000<br/>/api/* and /ws"| backend
@@ -49,7 +49,7 @@ flowchart LR
     grafana -.- grafana_vol
 ```
 
-Caddy serves the Vite frontend and sends `/api/*` and `/ws` directly to FastAPI. Browser traffic uses HTTPS/WSS; proxy traffic inside Compose uses HTTP/WS. Only Caddy publishes ports on all host interfaces. PostgreSQL, Prometheus, and Grafana publish loopback-only ports; the frontend and backend have no host ports. The PostgreSQL host port defaults to 5432 and can be changed with `POSTGRES_PORT`. The backend runs Alembic migrations before starting. Spotify song search and 42 OAuth are the external provider integrations shown here. For 42 login, the browser visits the provider's consent page, its callback returns through Caddy, and the backend exchanges the code and fetches the profile over HTTPS. External clients use an API key on `/api/public/v1/*`; session-authenticated API routes manage keys. Uploaded avatars are stored in PostgreSQL, and confirmed account deletion permanently removes the user row and its dependent data.
+Caddy serves the Vite frontend and sends `/api/*` and `/ws` directly to FastAPI. Browser traffic uses HTTPS/WSS; proxy traffic inside Compose uses HTTP/WS. Only Caddy publishes ports on all host interfaces. `HTTP_PORT` and `HTTPS_PORT` can change its published host ports without changing its internal 80/443 listeners. PostgreSQL, Prometheus, and Grafana publish loopback-only ports; the frontend and backend have no host ports. The PostgreSQL host port defaults to 5432 and can be changed with `POSTGRES_PORT`. The backend runs Alembic migrations before starting. Spotify song search and 42 OAuth are the external provider integrations shown here. For 42 login, the browser visits the provider's consent page, its callback returns through Caddy, and the backend exchanges the code and fetches the profile over HTTPS. External clients use an API key on `/api/public/v1/*`; session-authenticated API routes manage keys. Uploaded avatars are stored in PostgreSQL, and confirmed account deletion permanently removes the user row and its dependent data.
 
 ## Database Schema
 
