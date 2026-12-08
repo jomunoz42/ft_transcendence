@@ -79,22 +79,44 @@ def _notification(recipient_id, actor_id, event_type, message, event_key, read=F
 
 ACCOUNTS = [
     # (email, password, display_name, bio, is_top10_public, color)
-    ("victor@student.42.fr", "Music4ever!", "Victor", "Coffee enthusiast and weekend explorer.", True, (101, 66, 142)),
-    ("luna@student.42.fr", "Moonlight8", "Luna", "Collecting books, playlists, and good memories.", False, (30, 90, 160)),
-    ("pedro@student.42.fr", "Backend99", "Pedro", "Learning to code, one bug at a time.", True, (40, 120, 60)),
-    ("andre@student.42.fr", "Hik3Trail", "Andre", "Always looking for a new hiking trail.", False, (180, 100, 30)),
-    ("joao@student.42.fr", "Review#42", "Joao", "Design, music, and a little bit of chaos.", True, (170, 50, 50)),
-    ("camille@student.42.fr", "Cr0issant", "Camille", "Fresh croissants and old movies.", False, (140, 70, 140)),
-    ("alex@student.42.fr", "Discover1", "Alex", "Here to discover new favorites.", True, (30, 140, 130)),
-    ("robin@student.42.fr", "Quiet123!", "Robin", None, False, (90, 90, 100)),
-    ("sophie@student.42.fr", "Django#42", "Sophie", "Full-stack dev with a soft spot for vinyl.", True, (180, 60, 90)),
-    ("max@student.42.fr", "Beatmaker", "Max", "If it has bass, I'm in.", True, (50, 50, 150)),
-    ("elena@student.42.fr", "Flamenco8", "Elena", "Flamenco, jazz, and everything loud.", False, (160, 40, 60)),
-    ("niko@student.42.fr", "Synthwave", "Niko", "Retro synths and neon nights.", True, (70, 30, 140)),
+    ("victor@example.com", "Music4ever!", "Victor", "Coffee enthusiast and weekend explorer.", True, (101, 66, 142)),
+    ("luna@example.com", "Moonlight8", "Luna", "Collecting books, playlists, and good memories.", False, (30, 90, 160)),
+    ("pedro@example.com", "Backend99", "Pedro", "Learning to code, one bug at a time.", True, (40, 120, 60)),
+    ("andre@example.com", "Hik3Trail", "Andre", "Always looking for a new hiking trail.", False, (180, 100, 30)),
+    ("joao@example.com", "Review#42", "Joao", "Design, music, and a little bit of chaos.", True, (170, 50, 50)),
+    ("camille@example.com", "Cr0issant", "Camille", "Fresh croissants and old movies.", False, (140, 70, 140)),
+    ("alex@example.com", "Discover1", "Alex", "Here to discover new favorites.", True, (30, 140, 130)),
+    ("robin@example.com", "Quiet123!", "Robin", None, False, (90, 90, 100)),
+    ("sophie@example.com", "Django#42", "Sophie", "Full-stack dev with a soft spot for vinyl.", True, (180, 60, 90)),
+    ("max@example.com", "Beatmaker", "Max", "If it has bass, I'm in.", True, (50, 50, 150)),
+    ("elena@example.com", "Flamenco8", "Elena", "Flamenco, jazz, and everything loud.", False, (160, 40, 60)),
+    ("niko@example.com", "Synthwave", "Niko", "Retro synths and neon nights.", True, (70, 30, 140)),
 ]
 
 
 if __name__ == "__main__":
+    # ------------------------------------------------------------------
+    # Fetch Spotify songs BEFORE touching the database so a provider
+    # failure leaves existing data intact.
+    # ------------------------------------------------------------------
+    spotify = Spotify()
+    all_tracks: list[Song] = []
+    seen_provider_ids: set[str] = set()
+
+    queries = ["tupac", "radiohead", "daft punk", "amy winehouse", "kendrick lamar"]
+    for query in queries:
+        tracks = spotify.search(q=query)
+        for track in tracks:
+            if track.provider_id not in seen_provider_ids:
+                seen_provider_ids.add(track.provider_id)
+                all_tracks.append(track)
+        print(f"  Spotify '{query}': {len(tracks)} tracks ({len(all_tracks)} unique total)")
+
+    if len(all_tracks) < 46:
+        raise SystemExit(f"Need at least 46 unique songs for top-10 entries, got {len(all_tracks)}")
+
+    print(f"Fetched {len(all_tracks)} unique songs from Spotify")
+
     with SessionLocal() as session:
 
         # ------------------------------------------------------------------
@@ -138,7 +160,7 @@ if __name__ == "__main__":
         camille, alex, robin, sophie, max_, elena, niko = users[5], users[6], users[7], users[8], users[9], users[10], users[11]
 
         # ------------------------------------------------------------------
-        # Avatars — colored letter badges for most users
+        # Avatars — solid-color badges
         # ------------------------------------------------------------------
         for user, profile, (_, _, _, _, _, color) in zip(users, profiles, ACCOUNTS):
             webp = _make_avatar(color)
@@ -187,21 +209,16 @@ if __name__ == "__main__":
         print(f"Created {len(blocks)} blocks")
 
         # ------------------------------------------------------------------
-        # Songs — multiple Spotify searches across genres
+        # Songs — insert pre-fetched Spotify tracks
         # ------------------------------------------------------------------
-        spotify = Spotify()
         all_songs: list[Song] = []
-
-        queries = ["tupac", "radiohead", "daft punk", "amy winehouse", "kendrick lamar"]
-        for query in queries:
-            tracks = spotify.search(q=query)
-            session.add_all(tracks)
+        for track in all_tracks:
+            session.add(track)
             session.flush()
-            all_songs.extend(tracks)
-            print(f"  Spotify '{query}': {len(tracks)} tracks")
+            all_songs.append(track)
 
         session.commit()
-        print(f"Total songs: {len(all_songs)}")
+        print(f"Inserted {len(all_songs)} songs")
 
         # ------------------------------------------------------------------
         # Top-10 entries — several users with varied list sizes

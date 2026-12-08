@@ -12,7 +12,7 @@ from app.db import SessionLocal
 client = TestClient(app, base_url="https://testserver")
 
 COOKIE_NAME = "myplaylist_session"
-VICTOR_EMAIL = "victor@student.42.fr"
+VICTOR_EMAIL = "victor@example.com"
 
 @cache
 def _luna_id() -> int:
@@ -75,12 +75,12 @@ tests = [
 		Exp(status_code=200, body={"email": "victor.barre@newemail.com"}),
 	),
 	(
-		Req(uri='/api/v1/settings', method='POST', body={"email": "victor@student.42.fr", "current_password": "Music4ever!"}),
+		Req(uri='/api/v1/settings', method='POST', body={"email": "victor@example.com", "current_password": "Music4ever!"}),
 		Exp(status_code=200),
 	),
 	(
 		Req(uri='/api/v1/settings', method='GET'),
-		Exp(status_code=200, body={"email": "victor@student.42.fr"}),
+		Exp(status_code=200, body={"email": "victor@example.com"}),
 	),
 	(
 		Req(uri='/api/v1/profiles', method='GET'),
