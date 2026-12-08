@@ -6,8 +6,8 @@
 
 - Docker Engine/Desktop with the Docker Compose v2 plugin, or standalone
   `docker-compose` v1.29 as supported by the Makefile
-- Make and permission to run Docker; published Caddy host ports 80 and 443 by
-  default, or two available unprivileged ports configured in `.env`. Loopback
+- Make and permission to run Docker; published Caddy host ports 8080 and 8443
+  by default, or two available ports configured in `.env`. Loopback
   ports 5432, 9090 and 3000 must be available (or change `POSTGRES_PORT` for
   PostgreSQL)
 - Network access to pull the Python 3.14, Node 22, PostgreSQL 17, Caddy 2,
@@ -42,33 +42,37 @@ commit `.env` or use template passwords and secrets for deployment.
 ## Rootless Docker on school computers
 
 On 42 Lisboa machines, rootless Docker cannot publish host ports 80 and 443
-with `net.ipv4.ip_unprivileged_port_start=1024`. Set these values in the local
-`.env` before starting the stack:
+with `net.ipv4.ip_unprivileged_port_start=1024`. The committed `.env.example`
+already uses these evaluation settings; copy it to `.env` and set your secrets:
 
 ```dotenv
 HTTP_PORT=8080
 HTTPS_PORT=8443
-WEBSOCKET_ALLOWED_ORIGINS=https://localhost:8443,https://127.0.0.1:8443
-FRONTEND_URL=https://localhost:8443
-FT42_REDIRECT_URI=https://localhost:8443/api/v1/auth/42/callback
+WEBSOCKET_ALLOWED_ORIGINS=https://myplaylist.localhost:8443,https://localhost:8443,https://127.0.0.1:8443
+FRONTEND_URL=https://myplaylist.localhost:8443
+FT42_REDIRECT_URI=https://myplaylist.localhost:8443/api/v1/auth/42/callback
 ```
 
 Keep the other `.env` values and secrets from the template. `HTTP_PORT` and
 `HTTPS_PORT` select only the published Caddy **host** ports; Caddy still listens
-on 80 and 443 inside Docker. Open `https://localhost:8443` for login and
-WebSockets. `http://localhost:8080/some/path?x=1` redirects to
-`https://localhost:8443/some/path?x=1`; the same applies to `127.0.0.1`.
-Use the same hostname in the browser and `FRONTEND_URL`. The frontend derives
-the WSS URL from the current page, including its port. Vite, FastAPI,
-PostgreSQL, Prometheus, and Grafana ports do not change with these two settings.
+on 80 and 443 inside Docker. `myplaylist.localhost` resolves to loopback on
+the school machines, so no external DNS, `/etc/hosts` edit, or sudo is needed.
+Open `https://myplaylist.localhost:8443` for login and WebSockets.
+`http://myplaylist.localhost:8080/some/path?x=1` redirects to
+`https://myplaylist.localhost:8443/some/path?x=1`. `localhost` and
+`127.0.0.1` remain supported fallback hostnames on the same ports. Use one
+hostname consistently for login and WebSockets because browser cookies are
+host-specific. The frontend derives the WSS URL from the current page, including
+its port. Vite, FastAPI, PostgreSQL, Prometheus, and Grafana ports do not change.
 
-The 42 developer portal must register the **exact**
-`FT42_REDIRECT_URI`, including `:8443`, before 42 login can complete. The
-provider's “The redirect uri included is not valid” response means that the
-callback is not registered there. Keep OAuth redirect validation enabled.
-For default host ports, leave `HTTP_PORT=80` and `HTTPS_PORT=443` and use the
-template's URLs without `:443`. The `make login` helper reads `HTTPS_PORT`
-from `.env` for its request URL.
+The 42 developer portal must register the **exact** canonical
+`FT42_REDIRECT_URI`, including `:8443`, before 42 login can complete. If using a
+fallback hostname for OAuth, set both `FT42_REDIRECT_URI` and `FRONTEND_URL` to
+that hostname and register its exact callback too. Keep OAuth redirect
+validation enabled. To use host ports 80/443 elsewhere, override `HTTP_PORT`
+and `HTTPS_PORT`, remove `:8443` from the external URLs and origin list, and
+register the resulting callback. The `make login` helper reads `HTTPS_PORT`
+from `.env` and uses the canonical hostname.
 
 See [realtime development](realtime.md) for WebSocket origins, HTTPS,
 presence events, logout behavior, and integration tests.
@@ -90,8 +94,8 @@ Each backend start checks for pending migrations; an up-to-date database keeps
 its existing data. If migration fails, the backend logs the error and exits
 without serving requests (Compose's restart policy retries it).
 
-Open `https://localhost` (or `https://127.0.0.1`) after trusting the local
-certificate as described below; append `:8443` when using the school settings.
+Open `https://myplaylist.localhost:8443` after trusting the local certificate
+as described below. The fallback hostnames use the same published port.
 Caddy redirects the configured HTTP host port to the configured HTTPS host port,
 serves Vite, and forwards `/api/*` and `/ws` to FastAPI, including
 WebSocket upgrades. API calls use the page's HTTPS origin and WebSockets use WSS.
@@ -118,7 +122,7 @@ Firefox can trust the CA without administrator access: open Settings → Privacy
 & Security, find View Certificates (under Certificates or Connection and software
 security → Advanced settings), then choose Authorities → Import. Select
 `.scratch/caddy-root.crt` and check “Trust this CA to identify websites.”
-Restart Firefox, then open `https://localhost:8443` (or the configured HTTPS
+Restart Firefox, then open `https://myplaylist.localhost:8443` (or the configured HTTPS
 address) and confirm the certificate is trusted. Import the same CA into each
 Firefox profile used for testing.
 
@@ -142,15 +146,14 @@ requires exporting and trusting the new CA again.
 Verify TLS without bypassing certificate validation:
 
 ```bash
-curl --cacert .scratch/caddy-root.crt -I https://localhost
-curl --cacert .scratch/caddy-root.crt -i https://localhost/api/v1/auth/me
+curl --cacert .scratch/caddy-root.crt -I https://myplaylist.localhost:8443
+curl --cacert .scratch/caddy-root.crt -i https://myplaylist.localhost:8443/api/v1/auth/me
 ```
 
-For the school settings, append `:8443` to both URLs. The second request should
-return `401` when logged out. In the browser, verify a trusted
+The second request should return `401` when logged out. In the browser, verify a trusted
 address bar, registration/login/logout, the `Secure` session cookie, HTTPS API
-requests, a `wss://localhost/ws` connection with status `101` after login
-(`wss://localhost:8443/ws` with the school settings), and
+requests, a `wss://myplaylist.localhost:8443/ws` connection with status `101`
+after login, and
 Vite hot reload. Check DevTools for certificate, mixed-content, or WebSocket
 errors. Direct HTTP access on ports 8000 and 5173 should fail.
 
@@ -200,7 +203,7 @@ make migrate
 Use a separate checkout and a new, unique Compose project name to isolate
 the database and Caddy certificate volumes. Ensure the configured HTTP and
 HTTPS host ports, 5432, 3000 and 9090 are free. The commands below use the
-default HTTPS port; append `:8443` for the school settings. Never run
+default evaluation URL; adjust them if you override its hostname or port. Never run
 `make db-reset` or `down -v` against
 your normal project.
 
@@ -219,8 +222,8 @@ certificate using the instructions in "Trust local HTTPS" above, from this
 checkout, then run:
 
 ```bash
-curl --cacert .scratch/caddy-root.crt --fail-with-body https://localhost/
-curl --cacert .scratch/caddy-root.crt --fail-with-body -i https://localhost/api/v1/auth/register \
+curl --cacert .scratch/caddy-root.crt --fail-with-body https://myplaylist.localhost:8443/
+curl --cacert .scratch/caddy-root.crt --fail-with-body -i https://myplaylist.localhost:8443/api/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"email":"deployment-smoke@example.com","password":"smoke-password-48","display_name":"Deployment smoke"}'
 ```
@@ -229,7 +232,7 @@ Registration must return HTTP 201; save the returned user ID. Run `make down`
 and then `make up` again, keeping the same `.env` and volumes. Once ready:
 
 ```bash
-curl --cacert .scratch/caddy-root.crt --fail-with-body -i https://localhost/api/v1/auth/login \
+curl --cacert .scratch/caddy-root.crt --fail-with-body -i https://myplaylist.localhost:8443/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"deployment-smoke@example.com","password":"smoke-password-48"}'
 ```

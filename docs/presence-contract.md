@@ -11,14 +11,15 @@ The endpoint is **`/ws`**, without an API prefix, query token, or subprotocol.
 
 | Environment | WebSocket URL | Browser page origin |
 | --- | --- | --- |
-| Default Compose services | `wss://localhost/ws` | `https://localhost` |
-| Equivalent loopback hostname | `wss://127.0.0.1/ws` | `https://127.0.0.1` |
+| Default Compose services | `wss://myplaylist.localhost:8443/ws` | `https://myplaylist.localhost:8443` |
+| Fallback hostname | `wss://localhost:8443/ws` | `https://localhost:8443` |
+| Equivalent loopback IP | `wss://127.0.0.1:8443/ws` | `https://127.0.0.1:8443` |
 | HTTPS manual setup below | `wss://localhost:8443/ws` | `https://localhost:8443` |
 | Deployment behind one HTTPS origin | `wss://<application-host>/ws` | `https://<application-host>` |
 
 Use the same hostname throughout login and WebSocket connections:
-`localhost` and `127.0.0.1` have
-different cookies. Run **one backend worker**; presence is process-local.
+`myplaylist.localhost`, `localhost`, and `127.0.0.1` have different cookies.
+Run **one backend worker**; presence is process-local.
 
 1. `POST /api/v1/auth/login` with JSON
    `{"email":"alex@example.test","password":"local-demo-password"}`.
@@ -33,8 +34,8 @@ different cookies. Run **one backend worker**; presence is process-local.
    state. `POST /api/v1/auth/logout` ends the current session and returns `204`.
 
 The backend accepts only exact browser origins in `WEBSOCKET_ALLOWED_ORIGINS`.
-Defaults are the two local HTTPS origins above. Configure any other origin
-before starting the backend; the browser supplies `Origin` itself.
+The Compose template lists the three local HTTPS origins above. Configure any
+other origin before starting the backend; the browser supplies `Origin` itself.
 
 **Browser setup matters:** `make up` provides same-origin HTTPS and WSS through
 Caddy. Follow the [certificate trust steps](../README.md#trust-local-https-once-per-machinebrowser)
