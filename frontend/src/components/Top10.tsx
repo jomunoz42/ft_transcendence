@@ -78,7 +78,6 @@ function SongEditorRow({
 export default function Top10Editor({
   draft,
   saving,
-  removing,
   message,
   onSubmit,
   onMoveSong,
