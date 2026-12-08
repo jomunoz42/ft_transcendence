@@ -10,6 +10,7 @@ all: help
 help:
 	@printf "%s\n" "$(NAME) setup"
 	@printf "%s\n" "  make up       Build and start the application"
+	@printf "%s\n" "  make trust    Export the public Caddy CA and verify HTTPS"
 	@printf "%s\n" "  make down     Stop the application containers"
 	@printf "%s\n" "  make logs     Follow application container logs"
 	@printf "%s\n" "  make status   Show application container status"
@@ -23,7 +24,27 @@ check-compose:
 	@test -f "$(COMPOSE_FILE)" || (printf "%s\n" "Missing $(COMPOSE_FILE)."; exit 1)
 
 up: check-compose
-	$(COMPOSE) -f "$(COMPOSE_FILE)" up --build
+	$(COMPOSE) -f "$(COMPOSE_FILE)" up -d --build
+
+# Export Caddy's public CA and verify HTTPS against it. The private key stays in
+# the caddy_data volume. Browser trust is a manual import, printed at the end.
+trust: check-compose
+	@mkdir -p .scratch
+	@tmp=$$(mktemp .scratch/caddy-root.XXXXXX); trap 'rm -f "$$tmp"' EXIT; \
+	for i in $$(seq 1 60); do \
+		if $(COMPOSE) -f "$(COMPOSE_FILE)" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$$tmp" 2>/dev/null && test -s "$$tmp" && \
+			curl -sf --noproxy '*' --resolve myplaylist.localhost:$(HTTPS_PORT):127.0.0.1 --cacert "$$tmp" --max-time 5 -o /dev/null "https://myplaylist.localhost:$(HTTPS_PORT)/"; then \
+			mv "$$tmp" .scratch/caddy-root.crt; \
+			printf '%s\n' "HTTPS verified: https://myplaylist.localhost:$(HTTPS_PORT)/" \
+				"Public CA:      $$(pwd)/.scratch/caddy-root.crt" \
+				"Import it once in Chrome: chrome://certificate-manager" \
+				"  > Local certificates > Custom > Installed by you > Trusted certificates > Import" \
+				"Then restart Chrome. Follow logs with: make logs"; \
+			exit 0; \
+		fi; \
+		sleep 1; \
+	done; \
+	echo "HTTPS check failed; inspect make status and make logs." >&2; exit 1
 
 down: check-compose
 	$(COMPOSE) -f "$(COMPOSE_FILE)" down
@@ -75,4 +96,4 @@ fclean: clean
 
 re: fclean all
 
-.PHONY: all help up down logs status test test_backend migrate db-reset db-check clean fclean re check-compose login sample
+.PHONY: all help up trust down logs status test test_backend migrate db-reset db-check clean fclean re check-compose login sample
