@@ -73,6 +73,7 @@
 .notification-heading h2 { margin: 0; font-size: 1.25rem; font-family: Montserrat, sans-serif; }
 .notification-toolbar { font-size: 0.875rem; }
 .notification-toolbar { margin: 12px 0; }
+.notification-toolbar-actions { display: flex; align-items: center; gap: 12px; }
 .notification-panel .button, .notification-panel .text-button { font-size: 0.875rem; min-height: 44px; }
 .notification-panel button:disabled { opacity: 0.6; cursor: default; transform: none; }
 .notification-panel .text-button { color: var(--green); }
