@@ -1,4 +1,5 @@
 import Avatar from '../Avatar.tsx'
+import Link from '../Link.tsx'
 import {
   getRelationshipLabel,
   type DirectoryProfile,
@@ -71,6 +72,7 @@ export default function AddFriendPanel({
           const relationship = getRelationship(
             profile.user_id,
           )
+          const profilePath = `/members/${profile.user_id}` as const
 
           const working =
             workingUserId === profile.user_id
@@ -80,18 +82,24 @@ export default function AddFriendPanel({
               className="friend-row"
               key={profile.user_id}
             >
-              <Avatar
-                displayName={profile.display_name}
-                avatarUrl={profile.avatar_url}
-              />
+              <Link
+                to={profilePath}
+                className="friend-profile-summary"
+                aria-label={`View ${profile.display_name} profile`}
+              >
+                <Avatar
+                  displayName={profile.display_name}
+                  avatarUrl={profile.avatar_url}
+                />
 
-              <div className="friend-details">
-                <strong>{profile.display_name}</strong>
+                <div className="friend-details">
+                  <strong>{profile.display_name}</strong>
 
-                <small className="relationship-state">
-                  {getRelationshipLabel(relationship)}
-                </small>
-              </div>
+                  <small className="relationship-state">
+                    {getRelationshipLabel(relationship)}
+                  </small>
+                </div>
+              </Link>
 
               <FriendAction
                 profile={profile}

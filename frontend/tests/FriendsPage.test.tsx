@@ -81,6 +81,24 @@ function page(revision = 0, onWarning = vi.fn()) {
 
 beforeEach(() => window.localStorage.clear())
 
+it('opens a directory profile from its photo or name', async () => {
+  relationshipServer()
+  const user = userEvent.setup()
+  window.history.replaceState({}, '', '/friends')
+  render(page())
+
+  await user.click(screen.getByRole('button', { name: 'Add a friend' }))
+  await user.type(screen.getByRole('searchbox', { name: 'Search people to add by name' }), 'Bob')
+  const panel = screen.getByRole('region', { name: 'Add a friend' })
+  const profileLink = within(panel).getByRole('link', { name: 'View Bob profile' })
+  expect(profileLink.querySelector('.avatar')).toBeTruthy()
+  await user.click(within(profileLink).getByText('Bob'))
+  expect(window.location.pathname).toBe('/members/2')
+  window.history.replaceState({}, '', '/friends')
+  await user.click(profileLink.querySelector('.avatar')!)
+  expect(window.location.pathname).toBe('/members/2')
+})
+
 it('uses server blocks regardless of local storage and supports unblock and block', async () => {
   window.localStorage.setItem('myplaylist-blocked-users-1', '[3]')
   const { state } = relationshipServer()

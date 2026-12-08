@@ -126,6 +126,18 @@
   min-width: 0;
 }
 
+.friend-profile-summary {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.friend-profile-summary:hover strong {
+  text-decoration: underline;
+}
+
 .friend-details strong,
 .friend-details span {
   display: block;
