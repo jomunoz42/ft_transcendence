@@ -58,8 +58,8 @@ export default function ApiKeySettings() {
 
   async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    // A list request still in flight may predate this key and would overwrite it.
-    if (loading || creating || createdKey !== null) return
+    // Until the list loads, a new key would have no visible row to revoke it from.
+    if (loading || loadError || creating || createdKey !== null) return
 
     const cleanLabel = label.trim()
     if (!cleanLabel) {
@@ -236,7 +236,7 @@ export default function ApiKeySettings() {
     )
   }
 
-  const createLocked = loading || creating || createdKey !== null
+  const createLocked = loading || loadError !== '' || creating || createdKey !== null
   let createButtonText = 'Create API key'
   if (creating) createButtonText = 'Creating…'
 
