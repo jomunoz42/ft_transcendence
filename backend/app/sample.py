@@ -427,5 +427,5 @@ if __name__ == "__main__":
             print(f"  {name:<10} {email:<30} {pwd}")
         print()
         print(f"Public API key (Victor): {raw_key}")
-        print(f"  Usage: curl -H 'Authorization: Bearer {raw_key}' http://localhost:8000/api/public/v1/profiles")
+        print(f"  Usage: curl -k -H 'Authorization: Bearer {raw_key}' https://localhost/api/public/v1/profiles")
         print()
