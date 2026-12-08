@@ -173,7 +173,7 @@ it('waits for a delayed list before creating so it cannot hide the new key', asy
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
-it('keeps creation locked while a retried list request is pending', async () => {
+it('keeps creation locked after a failed list until a retry succeeds', async () => {
   const retry = deferredList()
   const fetch = vi.mocked(globalThis.fetch)
   fetch.mockResolvedValueOnce(json({ detail: 'Key service unavailable' }, 503))
@@ -182,15 +182,19 @@ it('keeps creation locked while a retried list request is pending', async () => 
   render(<ApiKeySettings />)
 
   await screen.findByText('Key service unavailable')
-  await user.type(screen.getByLabelText('Key label'), 'New key')
-  await user.click(screen.getByRole('button', { name: 'Try again' }))
-
+  const label = screen.getByLabelText<HTMLInputElement>('Key label')
   const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create API key' })
+  expect(label.disabled).toBe(true)
   expect(create.disabled).toBe(true)
-  await user.click(create)
+
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(label.disabled).toBe(true)
+  expect(create.disabled).toBe(true)
   expect(fetch).toHaveBeenCalledTimes(2)
 
   retry.resolve([])
   await screen.findByText('No API keys yet.')
+  expect(label.disabled).toBe(false)
+  await user.type(label, 'New key')
   expect(create.disabled).toBe(false)
 })
