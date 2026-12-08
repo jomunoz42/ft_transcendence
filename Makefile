@@ -31,13 +31,13 @@ up: check-compose
 # certificate intact until the replacement has been successfully exported.
 trust: check-compose
 	@mkdir -p .scratch
-	@set -e; tmp=$(mktemp .scratch/caddy-root.XXXXXX); \
-		trap 'rm -f "$tmp"' EXIT; \
-		for attempt in $(seq 1 60); do \
-			if $(COMPOSE) -f "$(COMPOSE_FILE)" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$tmp" 2>/dev/null && test -s "$tmp" && \
-				curl --fail --silent --show-error --noproxy '*' --cacert "$tmp" --connect-timeout 2 --max-time 5 -o /dev/null "https://myplaylist.localhost:$(HTTPS_PORT)/" 2>/dev/null; then \
-				mv "$tmp" .scratch/caddy-root.crt; \
-				printf '%s\n' "Verified HTTPS: https://myplaylist.localhost:$(HTTPS_PORT)/" "Public CA: $(pwd)/.scratch/caddy-root.crt" "For a new CA, import this certificate into your browser's trusted authorities (see docs/deployment.md)." "Use make logs to follow service logs."; \
+	@set -e; tmp=$$(mktemp .scratch/caddy-root.XXXXXX); \
+		trap 'rm -f "$$tmp"' EXIT; \
+		for attempt in $$(seq 1 60); do \
+			if $(COMPOSE) -f "$(COMPOSE_FILE)" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$$tmp" && test -s "$$tmp" && \
+				curl --fail --silent --show-error --noproxy '*' --cacert "$$tmp" --connect-timeout 2 --max-time 5 -o /dev/null "https://myplaylist.localhost:$(HTTPS_PORT)/"; then \
+				mv "$$tmp" .scratch/caddy-root.crt; \
+				printf '%s\n' "Verified HTTPS: https://myplaylist.localhost:$(HTTPS_PORT)/" "Public CA: $$(pwd)/.scratch/caddy-root.crt" "For a new CA, import this certificate into your browser's trusted authorities (see docs/deployment.md)." "Use make logs to follow service logs."; \
 				exit 0; \
 			fi; \
 			sleep 1; \
