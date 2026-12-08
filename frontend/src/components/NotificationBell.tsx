@@ -35,12 +35,16 @@ export default function NotificationBell({
   const lastReadButton = useRef<HTMLButtonElement | null>(null)
   const panelId = useId()
   const titleId = useId()
-  const { unreadCount, loading, loadingMore, readingId, error, actionError, items } = notifications
-  const busy = loading || loadingMore || readingId !== null
+  const { unreadCount, loading, loadingMore, readingId, readingAll, error, actionError, items } = notifications
+  const busy = loading || loadingMore || readingId !== null || readingAll
   let label = 'Notifications, unread count unavailable'
   let badgeText: string | number = ''
   let unreadStatus = ''
   let toolbarStatus = 'Unread count unavailable'
+  let markAllLabel = 'Mark all as read'
+  if (readingAll) markAllLabel = 'Marking all as read…'
+  let markAllDisabled = busy
+  if (unreadCount === null || unreadCount === 0) markAllDisabled = true
   if (unreadCount !== null) {
     label = `Notifications, ${unreadCount} unread`
     badgeText = unreadCount
@@ -112,7 +116,12 @@ export default function NotificationBell({
           </div>
           <div className="notification-toolbar">
             <span>{toolbarStatus}</span>
-            <button type="button" className="text-button" onClick={notifications.refresh} disabled={busy}>Refresh</button>
+            <div className="notification-toolbar-actions">
+              <button type="button" className="text-button" onClick={() => {
+                void notifications.markAllRead()
+              }} disabled={markAllDisabled}>{markAllLabel}</button>
+              <button type="button" className="text-button" onClick={notifications.refresh} disabled={busy}>Refresh</button>
+            </div>
           </div>
           {connectionStatus === 'reconnecting' && <p className="notification-state">Live updates are reconnecting. You can still refresh saved notifications.</p>}
           {loading && <p className="notification-state" role="status">Loading notifications…</p>}

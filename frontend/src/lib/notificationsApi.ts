@@ -31,3 +31,10 @@ export async function fetchNotifications(offset: number, signal: AbortSignal) {
 export function markNotificationRead(id: number, signal: AbortSignal) {
   return api<UserNotification>(`/api/v1/notifications/${id}/read`, { method: 'POST', signal })
 }
+
+export function markAllNotificationsRead(signal: AbortSignal) {
+  return api<{ updated_count: number }>('/api/v1/notifications/read-all', {
+    method: 'POST',
+    signal,
+  })
+}

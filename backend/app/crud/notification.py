@@ -80,3 +80,13 @@ def mark_as_read(session: Session, recipient_id: int, notification_id: int) -> N
     if notification is None:
         raise errors.HTTP_404_NOT_FOUND
     return notification
+
+
+def mark_all_as_read(session: Session, recipient_id: int) -> int:
+    """Mark every unread notification owned by one recipient. Never commits."""
+    result = session.execute(
+        update(Notification)
+        .where(Notification.recipient_id == recipient_id, Notification.read_at.is_(None))
+        .values(read_at=func.now())
+    )
+    return result.rowcount or 0

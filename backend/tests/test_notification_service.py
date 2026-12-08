@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app.crud.notification import create_notification, list_notifications, mark_as_read, unread_count
+from app.crud.notification import create_notification, list_notifications, mark_all_as_read, mark_as_read, unread_count
 from app.db import engine
 from app.db.models import Base, Friendship, Notification, Top10Reaction, User
 from app.crud.reaction import create_reaction
@@ -56,6 +56,19 @@ def test_mark_read_rolls_back_with_the_caller(session, recipient):
 
     assert session.get(Notification, notification_id).read_at is None
     assert unread_count(session, recipient.id) == 1
+
+
+def test_mark_all_read_rolls_back_with_the_caller(session, recipient):
+    notifications = [create(session, recipient.id, f"event:{number}") for number in range(2)]
+    notification_ids = [item.id for item in notifications]
+    session.commit()
+
+    assert mark_all_as_read(session, recipient.id) == 2
+    assert unread_count(session, recipient.id) == 0
+    session.rollback()
+
+    assert all(session.get(Notification, item_id).read_at is None for item_id in notification_ids)
+    assert unread_count(session, recipient.id) == 2
 
 
 def test_retry_after_commit_preserves_original_message_and_read_status(session, recipient):
