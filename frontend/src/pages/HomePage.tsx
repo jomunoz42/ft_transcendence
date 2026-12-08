@@ -38,7 +38,6 @@ export default function HomePage({
   const [addingSong, setAddingSong] = useState(false)
   const [top10Message, setTop10Message] = useState('')
   const [top10ActionError, setTop10ActionError] = useState('')
-  const removeRequest = useRef<AbortController | null>(null)
   const profileRequestId = useRef(0)
   const profileLoading = useRef(true)
   function beginProfileLoad() {
@@ -182,68 +181,9 @@ export default function HomePage({
     }
   }
 
-  async function removeSong(index: number) {
-    const song = draft[index]
-
-    if (!song || removingSong || profileLoading.current || error) return
-
-    const controller = new AbortController()
-    removeRequest.current = controller
-    setRemovingSong(true)
-    setTop10Message('')
-    setTop10ActionError('')
-
-    try {
-      await removeTop10Entry(user.id, song.entryId, controller.signal)
-
-      if (!controller.signal.aborted) {
-        const remainingDraft = draft.filter((entry) => {
-          return entry.entryId !== song.entryId
-        })
-
-        setDraft(remainingDraft)
-        setProfile((currentProfile) => {
-          if (!currentProfile) return currentProfile
-
-          const entries = currentProfile.top10_entries ?? []
-
-          return {
-            ...currentProfile,
-            top10_entries: entries.filter((entry) => {
-              return entry.id !== song.entryId
-            }),
-          }
-        })
-        setTop10Message('Song removed from your Top 10.')
-      }
-
-      const requestId = beginProfileLoad()
-      try {
-        const refreshedProfile = await loadProfile(user.id, controller.signal)
-
-        if (!controller.signal.aborted) {
-          acceptProfile(requestId, refreshedProfile)
-        }
-      } catch (reason) {
-        if (!controller.signal.aborted && isCurrentProfileLoad(requestId)) {
-          setTop10ActionError(getErrorMessage(
-            reason,
-            'Could not refresh your Top 10 after removing the song.',
-          ))
-        }
-      } finally {
-        if (!controller.signal.aborted) finishProfileLoad(requestId)
-      }
-    } catch (reason) {
-      if (!controller.signal.aborted) {
-        setTop10ActionError(getErrorMessage(reason, 'Could not remove this song.'))
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        removeRequest.current = null
-        setRemovingSong(false)
-      }
-    }
+  function removeSong(index: number) {
+    if (profileLoading.current || error) return
+    setDraft((currentDraft) => currentDraft.filter((_, i) => i !== index))
   }
 
   async function saveTop10(event: FormEvent<HTMLFormElement>) {
