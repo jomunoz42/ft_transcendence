@@ -26,6 +26,9 @@ check-compose:
 up: check-compose
 	$(COMPOSE) -f "$(COMPOSE_FILE)" up -d --build
 	$(MAKE) trust
+	@printf "%s\n" "All services started; HTTPS verified."
+	@sh scripts/trust-chrome.sh
+	@printf "%s\n" "Application: https://myplaylist.localhost:$(HTTPS_PORT)/"
 
 # Export the public CA only, then wait for verified HTTPS. Keep an existing
 # certificate intact until the replacement has been successfully exported.
@@ -37,7 +40,7 @@ trust: check-compose
 			if $(COMPOSE) -f "$(COMPOSE_FILE)" exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$$tmp" && test -s "$$tmp" && \
 				curl --fail --silent --show-error --noproxy '*' --cacert "$$tmp" --connect-timeout 2 --max-time 5 -o /dev/null "https://myplaylist.localhost:$(HTTPS_PORT)/"; then \
 				mv "$$tmp" .scratch/caddy-root.crt; \
-				printf '%s\n' "Verified HTTPS: https://myplaylist.localhost:$(HTTPS_PORT)/" "Public CA: $$(pwd)/.scratch/caddy-root.crt" "For a new CA, import this certificate into your browser's trusted authorities (see docs/deployment.md)." "Use make logs to follow service logs."; \
+				printf '%s\n' "Verified HTTPS: https://myplaylist.localhost:$(HTTPS_PORT)/" "Public CA: $$(pwd)/.scratch/caddy-root.crt" "Browser trust is separate; see docs/deployment.md." "Use make logs to follow service logs."; \
 				exit 0; \
 			fi; \
 			sleep 1; \
