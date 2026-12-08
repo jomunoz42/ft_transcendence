@@ -92,7 +92,7 @@ export function removeTop10Entry(
   })
 }
 
-export function moveTop10Entry(
+function moveTop10Entry(
   userId: number,
   entryId: number,
   rank: number,

@@ -1,4 +1,4 @@
-import { ApiError } from './api.ts'
+import { ApiError, reportSessionExpired } from './api.ts'
 
 export type DeletionRequest = {
   detail: string
@@ -19,6 +19,7 @@ export async function downloadPrivacyExport(): Promise<'sent' | 'failed'> {
   })
 
   if (!response.ok) {
+    reportSessionExpired('/api/v1/privacy/export', response.status)
     let detail: unknown
     try {
       const body: unknown = await response.json()
@@ -44,5 +45,6 @@ export async function downloadPrivacyExport(): Promise<'sent' | 'failed'> {
     URL.revokeObjectURL(objectUrl)
   }
 
-  return response.headers.get('X-Confirmation-Email') === 'failed' ? 'failed' : 'sent'
+  if (response.headers.get('X-Confirmation-Email') === 'failed') return 'failed'
+  return 'sent'
 }
