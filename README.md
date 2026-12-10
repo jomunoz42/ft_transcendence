@@ -61,6 +61,119 @@ PostgreSQL stores the following 15 tables through SQLAlchemy models in
 rules](docs/architecture.md#database-schema) show all relationships, constraints
 and deletion behavior.
 
+```mermaid
+erDiagram
+    users ||--|| profiles : "has"
+    users ||--o{ sessions : "logs in with"
+    users ||--o{ top10_entries : "ranks"
+    songs ||--o{ top10_entries : "is ranked in"
+    users ||--o{ friendships : "asks / is asked"
+    users ||--o{ blocks : "blocks / is blocked"
+    users ||--o{ top10_comments : "owns / writes"
+    users ||--o{ top10_reactions : "owns / reacts"
+    users ||--o{ notifications : "receives / causes"
+    users ||--o{ messages : "sends / receives"
+    users ||--o| avatars : "uploads"
+    users ||--o{ oauth_accounts : "logs in with"
+    users ||--o{ api_keys : "issues"
+    users ||--o| privacy_deletion_requests : "confirms deletion with"
+
+    users {
+        bigint id PK
+        varchar email UK
+        varchar password_hash
+        int failed_login_count
+        timestamptz locked_until
+        timestamptz deleted_at
+    }
+    profiles {
+        bigint id PK
+        bigint user_id FK,UK
+        varchar display_name
+        varchar avatar_url
+        boolean is_top10_public
+    }
+    sessions {
+        bigint id PK
+        bigint user_id FK
+        varchar token_hash UK
+        timestamptz expires_at
+    }
+    songs {
+        bigint id PK
+        varchar provider
+        varchar provider_id
+        varchar title
+        varchar artist
+    }
+    top10_entries {
+        bigint id PK
+        bigint user_id FK
+        bigint song_id FK
+        int rank "1-10, unique per user"
+    }
+    friendships {
+        bigint id PK
+        bigint requester_id FK
+        bigint addressee_id FK
+        varchar status "pending, accepted, declined"
+    }
+    blocks {
+        bigint blocker_id PK,FK
+        bigint blocked_id PK,FK
+    }
+    top10_comments {
+        bigint id PK
+        bigint top10_owner_id FK
+        bigint author_id FK
+        varchar body
+    }
+    top10_reactions {
+        bigint id PK
+        bigint top10_owner_id FK
+        bigint author_id FK
+        varchar reaction "like or dislike"
+    }
+    notifications {
+        bigint id PK
+        bigint recipient_id FK
+        bigint actor_id FK "may be empty"
+        varchar event_type
+        varchar event_key
+        timestamptz read_at
+    }
+    messages {
+        bigint id PK
+        bigint sender_id FK
+        bigint recipient_id FK
+        varchar body "1-1000 chars"
+        timestamptz created_at
+    }
+    avatars {
+        bigint user_id PK,FK
+        bytea data "256x256 WebP"
+        timestamptz updated_at
+    }
+    oauth_accounts {
+        varchar provider PK "42"
+        varchar provider_id PK
+        bigint user_id FK
+    }
+    api_keys {
+        bigint id PK
+        bigint user_id FK
+        varchar key_hash UK "SHA-256"
+        varchar label "max 100 chars"
+        timestamptz revoked_at
+    }
+    privacy_deletion_requests {
+        bigint user_id PK,FK
+        varchar token_hash "64 chars"
+        timestamptz requested_at
+        timestamptz expires_at
+    }
+```
+
 | Table | Key fields and types | Relationship or rule |
 | --- | --- | --- |
 | `users` | `id BIGINT` PK; `email VARCHAR` unique; `password_hash VARCHAR`; `failed_login_count INTEGER`; `locked_until`, `deleted_at TIMESTAMPTZ` | Parent account; confirmed deletion removes its row. |
