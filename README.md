@@ -125,9 +125,6 @@ original plan.
 | OAuth 2.0 | Minor | 1 | 42 authorization, callback, account linking and login UI offer a remote sign-in path without storing provider tokens. | André backend; Pedro UI |
 | GDPR compliance features | Minor | 1 | Readable export, confirmation emails and confirmed account deletion give users access to and control over their data. | João privacy; André OAuth/avatar data; Victor API-key metadata |
 
-The completed final compliance audit independently supports **15 of these 16
-candidate points**. Final live 42 OAuth verification remains outstanding for the
-last 1-point candidate. Official evaluation points have not been awarded.
 Earlier [two-user acceptance](docs/final-issues-50-51-52-acceptance.md),
 [profile/avatar acceptance](docs/issue53-89-acceptance.md), [privacy
 acceptance](docs/privacy-acceptance.md) and [monitoring
@@ -265,19 +262,3 @@ also helped draft this README by checking requirements, merged code, history and
 acceptance evidence. The [team review rules](docs/CONTRIBUTING.md) explicitly
 allow AI-flagged issues to be raised in human PR reviews. No specific AI use is
 attributed to Victor or Pedro without their confirmation.
-
-## Evaluation status
-
-The final compliance audit supports 15 candidate points independently; the 42
-OAuth point still needs a final live provider round trip. The complete
-notification module is excluded from the 16-point candidate list. Historical
-acceptance records are revision-specific, and **no official evaluation score is
-claimed**.
-
-A previous Spotify browser check returned `invalid_client` with the available
-local provider credentials, so live Spotify add/search remains **unverified**.
-That result alone does not establish an application defect. The earlier Top 10
-editor loading race was corrected in merged code. The team should rehearse the
-final integrated deployment, trusted HTTPS, two-user flows, responsive Chrome
-screens, current GDPR export, Public API keys and each claimed module before
-evaluation.
