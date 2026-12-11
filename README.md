@@ -269,9 +269,10 @@ cp .env.example .env
 
 Set private `POSTGRES_PASSWORD` and matching `DATABASE_URL` credentials (host
 `postgres`), `GRAFANA_ADMIN_PASSWORD`, and `PRIVACY_TOKEN_SECRET` of at least 32
-random bytes. Set exact HTTPS `WEBSOCKET_ALLOWED_ORIGINS`. Configure `SMTP_*`
-for export/deletion email; [local Mailpit
-instructions](docs/privacy-operations.md) are available. Live Spotify search
+random bytes. Set exact HTTPS `WEBSOCKET_ALLOWED_ORIGINS`. Confirmation
+emails go to the bundled Mailpit by default; open `http://127.0.0.1:8025` to
+read them (including the account-deletion token). See [privacy
+operations](docs/privacy-operations.md) for email configuration. Live Spotify search
 needs `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`; 42 login needs
 `FT42_CLIENT_ID`, `FT42_CLIENT_SECRET`, a registered HTTPS `FT42_REDIRECT_URI`,
 and `FRONTEND_URL`. Keep `.env` ignored by Git and replace all template secrets.
