@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+import app.main as main
 from app.db import engine, get_session
 from app.main import app
 from known_bugs import KNOWN_BUGS
@@ -39,6 +40,17 @@ def pytest_terminal_summary(terminalreporter):
             terminalreporter.line(f"{owner}: {len(bugs)}")
             for why in bugs:
                 terminalreporter.line(f"  - {why}")
+
+
+@pytest.fixture(autouse=True)
+def websocket_test_origins(monkeypatch):
+    # The ASGI test clients use fixed synthetic origins, independent of the
+    # published HTTPS port in a developer's .env. Patch only the test process's
+    # cached allowlist; production configuration and the parser stay unchanged.
+    monkeypatch.setattr(
+        main, "ALLOWED_WEBSOCKET_ORIGINS",
+        frozenset({"https://localhost", "https://127.0.0.1"}),
+    )
 
 
 @pytest.fixture
