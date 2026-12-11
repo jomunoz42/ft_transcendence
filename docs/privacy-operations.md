@@ -34,10 +34,10 @@ user from downloading their data**. The confirmation email contains no export
 data, attachment, or download link.
 
 SMTP is configured with `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`,
-`SMTP_SECURITY` (`starttls` or `ssl`), `SMTP_TIMEOUT_SECONDS`, and optional
-`SMTP_USERNAME`/`SMTP_PASSWORD`. The optional `docker-compose.mailpit.yml`
-override uses local-only plain SMTP and exposes Mailpit's web UI on
-`127.0.0.1:8025` for development.
+`SMTP_SECURITY` (`starttls`, `ssl`, or `none` for local hosts only), `SMTP_TIMEOUT_SECONDS`, and optional
+`SMTP_USERNAME`/`SMTP_PASSWORD`. By default `docker-compose.yml` runs a
+Mailpit service: the backend sends plain SMTP to `mailpit:1025` and the
+captured emails are shown at `127.0.0.1:8025`.
 
 ## Confirmed account deletion
 
