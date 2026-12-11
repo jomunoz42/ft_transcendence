@@ -322,6 +322,36 @@ async def test_unauthorized_origin_is_rejected_before_authentication(
 
 
 @pytest.mark.anyio
+async def test_explicit_https_port_is_enforced(monkeypatch, authenticated_user):
+    origin = "https://localhost:8443"
+    monkeypatch.setenv("WEBSOCKET_ALLOWED_ORIGINS", origin)
+    monkeypatch.setattr(
+        main, "ALLOWED_WEBSOCKET_ORIGINS", main.allowed_websocket_origins(),
+    )
+
+    # The same host without the configured port must still be rejected.
+    rejected = ASGIWebSocketSession(
+        headers={"origin": ALLOWED_ORIGIN},
+        cookies={SESSION_COOKIE_NAME: SESSION_TOKEN},
+    )
+    await rejected.assert_rejected()
+    authenticated_user.assert_not_called()
+
+    accepted = ASGIWebSocketSession(
+        headers={"origin": origin},
+        cookies={SESSION_COOKIE_NAME: SESSION_TOKEN},
+    )
+    await accepted.connect()
+    try:
+        assert await accepted.receive_json() == {
+            "type": "presence_snapshot", "data": {"online_user_ids": []},
+        }
+        authenticated_user.assert_called_once_with(SESSION_TOKEN)
+    finally:
+        await accepted.disconnect()
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("cookies", [
     {}, {SESSION_COOKIE_NAME: ""}, {"session": SESSION_TOKEN},
 ])
